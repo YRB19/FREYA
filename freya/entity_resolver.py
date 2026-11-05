@@ -16,7 +16,6 @@ Layer 8 prerequisite, not a Layer 4 one — flagged in the final report.
 """
 
 from __future__ import annotations
-
 import re
 from dataclasses import dataclass, field
 from pathlib import Path

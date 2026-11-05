@@ -61,8 +61,36 @@ class FakeMcpAdapter(McpAdapter):
         return True
 
     def replace_section(self, path, section, content):
+        # Realistically section-scoped, like the real Obsidian
+        # patch_vault_file(targetType: heading, operation: replace) call
+        # this stands in for: only the named "## <section>" block is
+        # swapped, everything else in the document is left exactly as
+        # it was. Deliberately does NOT reuse canonical_executor's
+        # private _split_sections -- this is a from-scratch, independent
+        # simulation of the real MCP tool's contract, not a mirror of
+        # the code under test.
         self.calls.append(("replace", path, section))
-        self.files[path] = content
+        existing = self.files.get(path, "")
+        heading = f"## {section}"
+        lines = existing.split("\n")
+        start = None
+        for i, line in enumerate(lines):
+            if line.strip() == heading:
+                start = i
+                break
+        new_block = heading + "\n" + content.rstrip("\n") + "\n"
+        if start is None:
+            self.files[path] = (existing.rstrip("\n") + "\n\n" if existing else "") + new_block
+            return True
+        end = len(lines)
+        for j in range(start + 1, len(lines)):
+            if lines[j].startswith("## "):
+                end = j
+                break
+        before = "\n".join(lines[:start])
+        after = "\n".join(lines[end:])
+        rebuilt = (before + "\n" if before else "") + new_block + (after if after else "")
+        self.files[path] = rebuilt
         return True
 
     def overwrite(self, path, content):
@@ -377,6 +405,44 @@ def test_restart_detects_incomplete_transaction():
     check("crashed transaction is found on restart", any(r["transaction_id"] == "tx-crashed" for r in recovered))
     tx = store.get_transaction("tx-crashed")
     check("crashed transaction is never silently marked COMMITTED", tx["state"] != "COMMITTED")
+
+
+def test_restart_recovery_releases_orphaned_path_lock():
+    """Phase 8.4: a real SIGKILL mid-transaction never runs
+    execute_proposal's `finally: release_path_lock(...)` -- discovered via
+    a real process-kill experiment, not inspection. Without this, a
+    crashed transaction leaves its path permanently locked. Restart
+    recovery must release any lock the crashed transaction itself held,
+    for every classification (NOT_APPLIED, AMBIGUOUS, and even the
+    APPLIED_CONFIRMED case, where the lock is equally stale)."""
+    store = make_store()
+    mcp = FakeMcpAdapter(initial={TEST_PATH: "## Notes\nExisting content.\n"})
+    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    store.record_transaction("tx-crashed-locked", "plan-x", "fp-crashed-locked", TEST_ENTITY, TEST_PATH,
+                              "APPEND", MODE_APPLY, state="APPLYING", pre_hash="deadbeef")
+    # Simulate the orphaned lock a real SIGKILL would leave behind: the
+    # crashed transaction acquired it and never reached the `finally`.
+    assert store.acquire_path_lock(TEST_PATH, "tx-crashed-locked")
+    check("lock is held before recovery", store.get_path_lock(TEST_PATH) is not None)
+    ex.recover_incomplete_transactions()
+    check("orphaned path lock is released by restart recovery", store.get_path_lock(TEST_PATH) is None)
+
+
+def test_restart_recovery_does_not_release_a_different_transactions_lock():
+    """The fix must not release a lock belonging to a different,
+    currently-legitimate in-flight transaction just because some other
+    transaction on the store is incomplete."""
+    store = make_store()
+    mcp = FakeMcpAdapter(initial={TEST_PATH: "## Notes\nExisting content.\n"})
+    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    store.record_transaction("tx-crashed-elsewhere", "plan-x", "fp-crashed-elsewhere", TEST_ENTITY,
+                              "Notion/SomeOtherFile.md", "APPEND", MODE_APPLY, state="APPLYING", pre_hash="deadbeef")
+    assert store.acquire_path_lock(TEST_PATH, "tx-legit-inflight")
+    ex.recover_incomplete_transactions()
+    check("an unrelated transaction's legitimate lock is left alone",
+          store.get_path_lock(TEST_PATH) is not None and
+          store.get_path_lock(TEST_PATH)["transaction_id"] == "tx-legit-inflight")
+    store.release_path_lock(TEST_PATH, "tx-legit-inflight")
 
 
 # 22. Duplicate execution is idempotent --------------------------------------
@@ -983,6 +1049,126 @@ def test_path_lock_prevents_duplicate_write_under_concurrent_attempt():
           result2["status"] == "COMMITTED")
 
 
+# Executor-verification remediation (pre-Phase-8.5 fix) --------------------
+
+_MULTI_SECTION_DOC = (
+    "# _ENFORCER_TEST\n\n"
+    "## Identity\n"
+    "Disposable test entity. [OBSERVED, HIGH]\n\n"
+    "## Known Relationships\n"
+    "n8n itself likely uses PostgreSQL internally, but this has not been\n"
+    "explicitly confirmed. [UNKNOWN -- not inferred]\n\n"
+    "## Evidence / Provenance\n"
+    "Some unrelated provenance note that must never change.\n"
+)
+
+
+def test_replace_section_succeeds_and_changes_only_target_section():
+    """A correct REPLACE_SECTION must commit, and the changed section's
+    new content must be present."""
+    ex, store, mcp = new_executor(initial_files={TEST_PATH: _MULTI_SECTION_DOC})
+    new_body = "n8n's own database was directly observed as SQLite. [OBSERVED, HIGH -- dated evidence]"
+    proposal = make_proposal(action="REPLACE_SECTION", section="Known Relationships",
+                              current_content=_MULTI_SECTION_DOC, proposed_content=new_body)
+    persist(store, proposal)
+    result = ex.execute_proposal(proposal, mode=MODE_APPLY)
+    check("REPLACE_SECTION with a correct change -> COMMITTED", result["status"] == "COMMITTED")
+    check("new section content present after write", new_body in mcp.files[TEST_PATH])
+
+
+def test_replace_section_preserves_unrelated_sections_byte_for_byte():
+    """The two sections NOT being touched (Identity, Evidence / Provenance)
+    must be byte-identical after a REPLACE_SECTION targeting a third
+    section (Known Relationships)."""
+    ex, store, mcp = new_executor(initial_files={TEST_PATH: _MULTI_SECTION_DOC})
+    new_body = "n8n's own database was directly observed as SQLite. [OBSERVED, HIGH -- dated evidence]"
+    proposal = make_proposal(action="REPLACE_SECTION", section="Known Relationships",
+                              current_content=_MULTI_SECTION_DOC, proposed_content=new_body)
+    persist(store, proposal)
+    ex.execute_proposal(proposal, mode=MODE_APPLY)
+    final = mcp.files[TEST_PATH]
+    check("Identity section unchanged", "Disposable test entity. [OBSERVED, HIGH]" in final)
+    check("Evidence / Provenance section unchanged",
+          "Some unrelated provenance note that must never change." in final)
+    check("stale UNKNOWN sentence is actually gone",
+          "has not been" not in final)
+
+
+def test_replace_section_catches_unrelated_content_corruption_and_rolls_back():
+    """If the MCP write corrupts a section OTHER than the one being
+    replaced, the new section-aware check must catch it (not the old
+    whole-document substring check, which is gone) and the executor
+    must roll back -- not silently commit a corrupted document."""
+
+    class CorruptingSectionMcp(FakeMcpAdapter):
+        def replace_section(self, path, section, content):
+            ok = super().replace_section(path, section, content)
+            # Simulate a buggy/partial MCP write that also mangles an
+            # unrelated section while it's at it.
+            self.files[path] = self.files[path].replace(
+                "Some unrelated provenance note that must never change.",
+                "CORRUPTED",
+            )
+            return ok
+
+    store = make_store()
+    mcp = CorruptingSectionMcp(initial={TEST_PATH: _MULTI_SECTION_DOC})
+    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    new_body = "n8n's own database was directly observed as SQLite. [OBSERVED, HIGH -- dated evidence]"
+    proposal = make_proposal(action="REPLACE_SECTION", section="Known Relationships",
+                              current_content=_MULTI_SECTION_DOC, proposed_content=new_body)
+    persist(store, proposal)
+    result = ex.execute_proposal(proposal, mode=MODE_APPLY)
+    check("corruption of an unrelated section is caught, not silently committed",
+          result["status"] != "COMMITTED")
+    check("corrupted write enters the existing rollback path", result["status"] == "ROLLED_BACK")
+
+
+def test_update_action_gets_the_same_section_aware_verification():
+    """UPDATE shares _dispatch_write's replace_section branch with
+    REPLACE_SECTION and must get the same section-aware verification,
+    not the old whole-document check."""
+    ex, store, mcp = new_executor(initial_files={TEST_PATH: _MULTI_SECTION_DOC})
+    new_body = "n8n's own database was directly observed as SQLite. [OBSERVED, HIGH -- dated evidence]"
+    proposal = make_proposal(action="UPDATE", section="Known Relationships",
+                              current_content=_MULTI_SECTION_DOC, proposed_content=new_body)
+    persist(store, proposal)
+    result = ex.execute_proposal(proposal, mode=MODE_APPLY)
+    check("UPDATE with a correct section change -> COMMITTED", result["status"] == "COMMITTED")
+    check("unrelated Identity section unchanged after UPDATE",
+          "Disposable test entity. [OBSERVED, HIGH]" in mcp.files[TEST_PATH])
+
+
+def test_replace_section_fails_closed_when_section_missing():
+    """A section-scoped action with no section specified must fail
+    closed with an explicit error, not fall back to the old (broken)
+    whole-document check or skip verification silently."""
+    ex, store, mcp = new_executor(initial_files={TEST_PATH: _MULTI_SECTION_DOC})
+    proposal = make_proposal(action="REPLACE_SECTION", section=None,
+                              current_content=_MULTI_SECTION_DOC, proposed_content="new text")
+    persist(store, proposal)
+    result = ex.execute_proposal(proposal, mode=MODE_APPLY)
+    check("REPLACE_SECTION with no section -> not COMMITTED", result["status"] != "COMMITTED")
+
+
+def test_append_and_create_verification_unchanged_by_the_fix():
+    """The APPEND and CREATE verification paths must be completely
+    unaffected by the new section-aware branch -- this is a direct
+    regression check for 'preserve existing CREATE/APPEND behavior'."""
+    ex, store, mcp = new_executor(initial_files={TEST_PATH: "## Notes\nExisting content.\n"})
+    proposal = make_proposal(action="APPEND")
+    persist(store, proposal)
+    result = ex.execute_proposal(proposal, mode=MODE_APPLY)
+    check("APPEND still commits normally after the fix", result["status"] == "COMMITTED")
+    check("APPEND still preserves prior content", "Existing content." in mcp.files[TEST_PATH])
+
+    ex2, store2, mcp2 = new_executor()
+    create_proposal = _create_proposal()
+    persist(store2, create_proposal)
+    create_result = ex2.execute_proposal(create_proposal, mode=MODE_APPLY)
+    check("CREATE still commits normally after the fix", create_result["status"] == "COMMITTED")
+
+
 if __name__ == "__main__":
     test_real_enforcer_loads()
     test_valid_append_dry_run_then_apply()
@@ -1001,6 +1187,8 @@ if __name__ == "__main__":
     test_write_failure_leaves_recoverable_state()
     test_verification_failure_triggers_rollback_and_restores_exact_state()
     test_restart_detects_incomplete_transaction()
+    test_restart_recovery_releases_orphaned_path_lock()
+    test_restart_recovery_does_not_release_a_different_transactions_lock()
     test_duplicate_execution_idempotent()
     test_concurrent_same_path_prevented()
     test_dry_run_batch_zero_writes()
@@ -1040,6 +1228,12 @@ if __name__ == "__main__":
     test_dry_run_does_not_poison_idempotency()
     test_rolled_back_proposal_can_be_retried_after_underlying_fault_clears()
     test_path_lock_prevents_duplicate_write_under_concurrent_attempt()
+    test_replace_section_succeeds_and_changes_only_target_section()
+    test_replace_section_preserves_unrelated_sections_byte_for_byte()
+    test_replace_section_catches_unrelated_content_corruption_and_rolls_back()
+    test_update_action_gets_the_same_section_aware_verification()
+    test_replace_section_fails_closed_when_section_missing()
+    test_append_and_create_verification_unchanged_by_the_fix()
 
     print(f"\n{PASS} passed, {FAIL} failed")
     if FAIL:

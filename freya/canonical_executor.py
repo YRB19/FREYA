@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -90,6 +91,30 @@ def _sha256(text: Optional[str]) -> Optional[str]:
     if text is None:
         return None
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+_SECTION_HEADING_RE = re.compile(r"(?m)^(## .+)$")
+
+
+def _split_sections(text: str) -> dict:
+    """Split a canonical note into {heading_name: block_text} on level-2
+    '## ' headings, matching the granularity the real Obsidian
+    patch_vault_file tool operates at (targetType: heading). The
+    preamble before the first such heading (title, status callout,
+    frontmatter) is stored under the key None. Used only to verify that
+    a section-scoped write left every OTHER section byte-for-byte
+    unchanged -- this does not attempt full markdown parsing beyond
+    that one boundary, on purpose."""
+    parts = _SECTION_HEADING_RE.split(text)
+    sections = {None: parts[0]}
+    i = 1
+    while i < len(parts):
+        heading_line = parts[i]
+        body = parts[i + 1] if i + 1 < len(parts) else ""
+        name = heading_line[3:].strip()
+        sections[name] = heading_line + body
+        i += 2
+    return sections
 
 
 def load_real_enforcer():
@@ -454,7 +479,29 @@ class CanonicalExecutor:
         marker = (proposal.get("proposed_content") or "").strip()
         if marker and marker not in post_text:
             return "expected content not found in canonical note after write"
-        if action != "CREATE" and current_text:
+        # REPLACE_SECTION/UPDATE/REMOVE_RELATIONSHIP intentionally change
+        # part of the document, so requiring the ENTIRE old document to
+        # remain a contiguous substring of the new one (as below) rejects
+        # every correct mutation of this kind by construction -- it was
+        # never exercised by a real write before Phase 8.5 caught it in
+        # pre-apply inspection. For these, verify at the section level
+        # instead: every section other than the one being changed must
+        # be byte-identical. APPEND-family actions are unaffected -- the
+        # old document is a true prefix of the new one there, so the
+        # original whole-document check remains correct for them.
+        if action in ("UPDATE", "REPLACE_SECTION", "REMOVE_RELATIONSHIP"):
+            section = proposal.get("section")
+            if not section:
+                return "no section specified -- cannot verify unrelated content was preserved for a section-scoped write"
+            if current_text:
+                old_sections = _split_sections(current_text)
+                new_sections = _split_sections(post_text)
+                for name, old_block in old_sections.items():
+                    if name == section:
+                        continue
+                    if new_sections.get(name) != old_block:
+                        return f"unrelated section {name!r} was altered by the write -- unrelated content not preserved"
+        elif action != "CREATE" and current_text:
             if current_text not in post_text:
                 return "pre-existing canonical content was altered by the write -- unrelated content not preserved"
         if _contains_secret(post_text):
@@ -646,5 +693,24 @@ class CanonicalExecutor:
 
             self.store.update_transaction(tx["transaction_id"], state=new_state)
             self._event(tx["transaction_id"], "RESTART_RECOVERY", result=classification)
+
+            # A process kill (SIGKILL) never runs execute_proposal's
+            # `finally: self.store.release_path_lock(...)` -- that lock
+            # row is orphaned in SQLite forever unless something explicitly
+            # clears it. release_path_lock only deletes the row when both
+            # canonical_path AND transaction_id match, so this is always
+            # safe to call here: it clears a lock this crashed transaction
+            # actually held, and is a no-op if the path is unlocked or
+            # held by some other, currently-legitimate transaction.
+            # Discovered via a real SIGKILL experiment (Phase 8.4), not
+            # inspection: without this, path_locks never returns to zero
+            # after a crash and the target path is blocked forever.
+            if canonical_path:
+                self.store.release_path_lock(canonical_path, tx["transaction_id"])
+                self._event(tx["transaction_id"], "PATH_LOCK_RELEASED_ON_RECOVERY",
+                            result=f"released orphaned lock on {canonical_path}" if
+                            classification != "APPLIED_CONFIRMED" else
+                            f"released lock on {canonical_path} after confirming commit")
+
             results.append({"transaction_id": tx["transaction_id"], "classification": classification, "new_state": new_state})
         return results
