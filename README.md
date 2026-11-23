@@ -1,4 +1,48 @@
-# FREYA — Phase 7 build
+# FREYA
+
+## Audit follow-up — 23 November 2026
+
+Reviewed the Phase 9A install, regression and smoke reports saved in
+`~/freya_backups/`, together with the installed reconciliation implementation.
+This batch fixes these confirmed gaps:
+
+- Cross-file fact deduplication no longer hides confirmations from Layer 6.
+  Both source files reach the relationship ledger while the fact ledger
+  remains deduplicated; unchanged files still skip extraction.
+- Recovery reconciliation reports pre-existing targets without backup files,
+  missing target paths and malformed manifest fields. Backup reads stay within
+  the transaction artifact, including when following symlinks; relocated
+  backups remain supported. Read-only SQLite URIs preserve literal percent
+  signs and other special characters in database filenames.
+- Lock conflict checks index active transactions by path rather than scanning
+  every transaction for every lock. A synthetic check with 10,000 transactions
+  and 2,000 locks produced identical findings in about 0.011 seconds versus
+  0.324 seconds before this change (one local run, not a production benchmark).
+- Pytest collects only the maintained `tests/` suite, initializes each legacy
+  script test independently, and fails on legacy `check()` failures. Executor
+  and adapter tests use temporary recovery directories with the real enforcer,
+  so both pytest and standalone execution leave live recovery records alone.
+  The Layer 6 suite now exercises the actual state-store interface instead of
+  the obsolete method names that previously prevented its integration checks.
+
+Validation: `python3 -m pytest -q` passes all 194 tests. All eight standalone
+`tests/test_*.py` scripts pass, including 195 executor checks and 43 Phase 9A
+checks. Executor tests require the real enforcer at
+`~/.local/share/knowledge-system/enforcer/enforcer.py`; install `pytest` and
+the dependencies in `requirements.txt` before running the suite.
+
+Read-only production reconciliation remains **DEGRADED**: two ambiguous crash
+outcomes, one recovery-required transaction and one recovery/enforcer state
+divergence still need canonical verification. These records and their locks
+are preserved; no broader historical-residue suppression was added. Production
+database hashes and recovery entry inventories were unchanged across the final
+pytest and standalone runs. The initial baseline test run exposed the old
+test isolation bug and added unreferenced test recovery artifacts; they are
+preserved as audit evidence. This repository update does not deploy the separate
+launchd installation. Live canonical-reader hooks and approximate duplicate
+detection remain open items described below.
+
+Earlier phase implementation notes follow.
 
 ## Update (Phase 7 — Layer 7: Canonical Change Planner)
 
