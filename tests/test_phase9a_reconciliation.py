@@ -382,6 +382,65 @@ def test_manifest_db_disagreements(e):
 
 
 @with_env
+def test_preexisting_target_requires_prestate_file(e):
+    h = hashlib.sha256(b"original").hexdigest()
+    e.tx("tx-no-backup", pre=h)
+    e.artifact("tx-no-backup", pre_existing=True, pre_hash=h)
+    r = e.run()
+    assert cats(r, "recovery") == ["RECOVERY_PRESTATE_FILE_MISSING"]
+    assert r.components["recovery"].status == "DEGRADED"
+
+
+@with_env
+def test_prestate_relative_path_and_external_file(e):
+    data = b"original"
+    h = hashlib.sha256(data).hexdigest()
+    external = e.dir / "external.txt"
+    external.write_bytes(data)
+    for tid, name in (("tx-relative", "prestate.txt"),
+                      ("tx-external", str(external)),
+                      ("tx-traversal", "../../external.txt"),
+                      ("tx-symlink", "prestate.txt")):
+        e.tx(tid, pre=h)
+        d = e.artifact(tid, pre_existing=True, pre_hash=h,
+                       manifest={"pre_content_file": name})
+        if tid == "tx-relative":
+            (d / "prestate.txt").write_bytes(data)
+        elif tid == "tx-symlink":
+            (d / "prestate.txt").symlink_to(external)
+    missing = [f.transaction_id for f in e.run().findings
+               if f.category == "RECOVERY_PRESTATE_FILE_MISSING"]
+    assert sorted(missing) == ["tx-external", "tx-symlink", "tx-traversal"]
+
+
+@with_env
+def test_invalid_manifest_field_does_not_hide_other_findings(e):
+    e.tx("tx-malformed")
+    e.artifact("tx-malformed", manifest={"pre_content_file": ["invalid"]})
+    e.tx("tx-missing-target")
+    e.artifact("tx-missing-target", manifest={"target_path": None})
+    r = e.run()
+    assert cats(r, "recovery") == ["RECOVERY_MALFORMED_ARTIFACT", "RECOVERY_TARGET_MISSING"]
+    assert r.components["recovery"].status == "DEGRADED"
+
+
+@with_env
+def test_readonly_uri_preserves_literal_special_characters(e):
+    # A literal %23 must not be interpreted as a URI-encoded #.
+    moved = e.dir / "state %23 ?# café.sqlite3"
+    e.db.rename(moved)
+    view = ReadOnlyStateView(moved)
+    with view._conn_ro() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 0
+        try:
+            conn.execute("CREATE TABLE forbidden(value)")
+        except sqlite3.OperationalError:
+            pass
+        else:
+            raise AssertionError("read-only URI allowed a write")
+
+
+@with_env
 def test_unreferenced_artifacts_aggregated(e):
     healthy_env(e)
     for i in range(40):

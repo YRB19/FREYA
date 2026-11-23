@@ -211,6 +211,10 @@ class Phase9AReconciliation:
     def _locks(self, txs, locks, now):
         out: List[Finding] = []
         by_id = {t["transaction_id"]: t for t in txs}
+        active_by_path: Dict[str, List[str]] = {}
+        for t in txs:
+            if t["state"] not in TERMINAL_STATES and t["state"] != "RECOVERY_REQUIRED":
+                active_by_path.setdefault(t.get("canonical_path"), []).append(t["transaction_id"])
         for lk in locks:
             tid, path, at = lk["transaction_id"], lk["canonical_path"], lk.get("locked_at")
             age = round(now - float(at), 1) if at is not None else None
@@ -247,9 +251,7 @@ class Phase9AReconciliation:
                     severity="WARNING" if stale else "INFO", current_state=st,
                     summary=f"lock on {path} held by in-flight {tid} ({'stale' if stale else 'active'})",
                     evidence=ev, recommended_action="verify the owner is still running" if stale else "none", **base))
-            others = sorted(o["transaction_id"] for o in txs
-                            if o.get("canonical_path") == path and o["transaction_id"] != tid
-                            and o["state"] not in TERMINAL_STATES and o["state"] != "RECOVERY_REQUIRED")
+            others = sorted(other for other in active_by_path.get(path, []) if other != tid)
             if others:
                 self._emit(out, Finding(
                     category="LOCK_CONFLICT", severity="WARNING", subject="conflict", current_state=st,
@@ -272,6 +274,11 @@ class Phase9AReconciliation:
             return None, "manifest is not a JSON object"
         if not isinstance(m.get("transaction_id"), str):
             return None, "manifest lacks transaction_id"
+        for key in ("target_path", "pre_content_file", "pre_content_hash"):
+            if m.get(key) is not None and not isinstance(m[key], str):
+                return None, f"manifest {key} must be a string or null"
+        if m.get("pre_existing") is not None and not isinstance(m["pre_existing"], bool):
+            return None, "manifest pre_existing must be a boolean or null"
         return m, None
 
     @staticmethod
@@ -280,8 +287,9 @@ class Phase9AReconciliation:
         if not p:
             return None
         cand = Path(p)
-        for c in (cand, d / cand.name, d / "prestate" / cand.name):
-            if c.is_file():
+        root = d.resolve()
+        for c in (cand if cand.is_absolute() else d / cand, d / cand.name, d / "prestate" / cand.name):
+            if c.resolve().is_relative_to(root) and c.is_file():
                 return c
         return None
 
@@ -356,6 +364,10 @@ class Phase9AReconciliation:
                 summary=f"manifest transaction_id {m['transaction_id']} != directory {tid}",
                 evidence={"manifest_id": m["transaction_id"]}, recommended_action="do not modify; inspect", **base))
         tp = m.get("target_path")
+        if not tp:
+            self._emit(out, Finding(category="RECOVERY_TARGET_MISSING", severity="ERROR", subject="target",
+                summary=f"manifest for {tid} lacks target_path",
+                evidence={"manifest_target": tp}, recommended_action="do not restore; inspect", **base))
         if tp and t.get("canonical_path") and tp != t["canonical_path"]:
             self._emit(out, Finding(category="RECOVERY_TARGET_MISMATCH", severity="ERROR", subject="target",
                 summary=f"manifest target_path {tp} != transaction path {t['canonical_path']}",
@@ -370,16 +382,15 @@ class Phase9AReconciliation:
                 self._emit(out, Finding(category="RECOVERY_PRE_STATE_MISSING", severity="WARNING", subject="pre_hash_null",
                     summary=f"{tid} had a pre-existing target but the manifest has no pre_content_hash",
                     evidence={"pre_existing": True}, confidence="medium", recommended_action="inspect", **base))
-            if m.get("pre_content_file"):
-                pf = self._prestate(d, m)
-                if pf is None:
-                    self._emit(out, Finding(category="RECOVERY_PRESTATE_FILE_MISSING", severity="ERROR", subject="prestate_file",
-                        summary=f"pre-state file for {tid} is missing",
-                        evidence={"pre_content_file": m.get("pre_content_file")}, recommended_action="inspect", **base))
-                elif mh and _sha256_file(pf) != mh:
-                    self._emit(out, Finding(category="RECOVERY_PRESTATE_FILE_HASH_MISMATCH", severity="ERROR", subject="prestate_hash",
-                        summary=f"pre-state file for {tid} does not match its recorded hash",
-                        evidence={"file": pf.name, "recorded": mh}, recommended_action="inspect; never restore from it", **base))
+            pf = self._prestate(d, m)
+            if pf is None:
+                self._emit(out, Finding(category="RECOVERY_PRESTATE_FILE_MISSING", severity="ERROR", subject="prestate_file",
+                    summary=f"pre-state file for {tid} is missing or outside its recovery artifact",
+                    evidence={"pre_content_file": m.get("pre_content_file")}, recommended_action="inspect", **base))
+            elif mh and _sha256_file(pf) != mh:
+                self._emit(out, Finding(category="RECOVERY_PRESTATE_FILE_HASH_MISMATCH", severity="ERROR", subject="prestate_hash",
+                    summary=f"pre-state file for {tid} does not match its recorded hash",
+                    evidence={"file": pf.name, "recorded": mh}, recommended_action="inspect; never restore from it", **base))
         if t["state"] == "COMMITTED" and m.get("status") != "COMPLETE":
             self._emit(out, Finding(category="RECOVERY_STATE_INCONSISTENT", severity="WARNING", subject="status",
                 summary=f"{tid} is COMMITTED but manifest status is {m.get('status')!r}",

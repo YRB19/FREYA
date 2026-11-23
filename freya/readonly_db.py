@@ -30,7 +30,7 @@ class ReadOnlyStateView:
 
     @contextmanager
     def _conn_ro(self) -> Iterator[sqlite3.Connection]:
-        uri = "file:" + self.db_path.replace("?", "%3f").replace("#", "%23") + "?mode=ro"
+        uri = Path(self.db_path).as_uri() + "?mode=ro"
         conn = sqlite3.connect(uri, uri=True, isolation_level=None)
         try:
             conn.row_factory = sqlite3.Row
