@@ -88,6 +88,7 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
         return
 
     merged_facts: list[dict] = []
+    observed_facts: list[dict] = []
     merged_relationships: list[dict] = []
     merged_conflicts: list[dict] = []
     merged_unknowns: list[dict] = []
@@ -101,6 +102,13 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
             entity, rel, content_hash or "", content, category,
             canonical_lookup=CANONICAL_LOOKUP, known_fingerprints=known_fps,
         )
+        # The fact ledger deduplicates across files; the graph must still
+        # receive each source's evidence to confirm an existing edge.
+        # Avoid a second extraction when no prior fingerprints exist.
+        observations = (extract_knowledge(
+            entity, rel, content_hash or "", content, category,
+        ).facts if known_fps else result.facts)
+        observed_facts.extend(observations)
         new_fps = [f["fp"] for f in result.facts]
         if new_fps:
             store.record_fingerprints(entity, new_fps, rel)
@@ -117,7 +125,7 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     # --- Layer 6: relationship engine, Layer 7: canonical change planner ---
     # Both run every pass regardless of Layer 5's overall_status -- a
     # Layer 5 escalation on one fact doesn't block planning for the rest.
-    resolved_relationships = _run_relationship_engine(rel, merged_facts, store)
+    resolved_relationships = _run_relationship_engine(rel, observed_facts, store)
     _run_canonical_planner(rel, entities, merged_facts, resolved_relationships, store)
 
     conf_rank = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}

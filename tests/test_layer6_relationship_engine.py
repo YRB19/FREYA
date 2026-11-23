@@ -189,7 +189,7 @@ def test_low_confidence_needs_review():
 
 def test_pipeline_end_to_end_adds_relationship():
     store = _run("UsageOS/README.md", "UsageOS is a FastAPI + React application using PostgreSQL.")
-    rels = store.relationships_for_source("UsageOS")
+    rels = store.get_active_relationships_for_source("UsageOS")
     assert any(r["rel_type"] == "USES" and r["target"] == "PostgreSQL" for r in rels)
     assert any(r["rel_type"] == "IMPLEMENTED_AS" and r["target"] == "FastAPI" for r in rels)
     print("PASS: end-to-end pipeline run populates the relationship ledger")
@@ -198,11 +198,14 @@ def test_pipeline_end_to_end_adds_relationship():
 def test_pipeline_confirms_not_duplicates():
     store = _run("UsageOS/README.md", "UsageOS depends on PostgreSQL.")
     store2 = _run("UsageOS/ARCHITECTURE.md", "UsageOS depends on PostgreSQL.")
-    rels = store2.relationships_for_source("UsageOS")
+    rels = store2.get_active_relationships_for_source("UsageOS")
     matching = [r for r in rels if r["rel_type"] == "DEPENDS_ON" and r["target"] == "PostgreSQL"]
     assert len(matching) == 1
     assert matching[0]["confirm_count"] == 2
     assert set(matching[0]["source_files"]) == {"UsageOS/README.md", "UsageOS/ARCHITECTURE.md"}
+    assert store2.get("UsageOS/ARCHITECTURE.md").extracted_knowledge["facts"] == []
+    handle_file(TEST_ROOT / "UsageOS/ARCHITECTURE.md", "UsageOS/ARCHITECTURE.md", "changed", store2)
+    assert store2.get_relationship_by_fingerprint(matching[0]["fingerprint"])["confirm_count"] == 2
     print("PASS: same relationship from two files -> one row, confirm_count=2, both sources recorded")
 
 
@@ -217,15 +220,13 @@ def test_pipeline_supersession_end_to_end():
     # or a relationship type Layer 5 doesn't produce yet, e.g.
     # ORCHESTRATED_BY) and confirm the pipeline wiring flips it correctly.
     store = FreyaStateStore(DB_PATH)
-    store.add_relationship(
-        relationship_fingerprint("ResearchOS", "ORCHESTRATED_BY", "n8n"),
-        source_entity="ResearchOS", rel_type="ORCHESTRATED_BY", target="n8n",
-        temporal_status="IMPLEMENTED", confidence="HIGH", evidence=[], source_file="ADR-001.md",
-    )
+    store.upsert_relationship(RelationshipCandidate(
+        "ResearchOS", "ORCHESTRATED_BY", "n8n", "IMPLEMENTED", "HIGH",
+    ), status="ACTIVE", source_path="ADR-001.md")
     store = _run("ResearchOS/README.md",
                  "ResearchOS runs as a Python script on ATLAS.\nResearchOS previously used n8n.")
-    rels = store.relationships_for_source("ResearchOS")
-    historical = [r for r in rels if r["target"] == "n8n"]
+    rels = store.get_relationships_for_entities(["ResearchOS"])
+    historical = [r for r in rels if r["target"] == "n8n" and r["rel_type"] == "ORCHESTRATED_BY"]
     current = [r for r in rels if r["rel_type"] == "RUNS_ON" and r["target"] == "ATLAS"]
     assert historical and historical[0]["status"] == "SUPERSEDED"
     assert current and current[0]["status"] == "ACTIVE"
@@ -236,13 +237,13 @@ def test_pipeline_conflict_end_to_end():
     store = _run("UsageOS/README.md", "UsageOS runs on ATLAS.")
     store2 = _run("UsageOS/OTHER_NOTE.md", "UsageOS runs on Mac.")
     conflicts = store2.open_relationship_conflicts()
-    assert any(c["source_entity"] == "UsageOS" and c["rel_type"] == "RUNS_ON" for c in conflicts)
+    assert any(c["source_entity"] == "UsageOS" and c["relationship_type"] == "RUNS_ON" for c in conflicts)
     print("PASS: contradicting current-state claims across two files -> open RELATIONSHIP_CONFLICT, no overwrite")
 
 
 def test_no_canonical_writes():
     store = _run("ATLAS/notes.md", "ATLAS hosts services. See Notion/ATLAS.md for details.")
-    for r in store.all_relationships():
+    for r in store.get_relationships_for_entities(["ATLAS"]):
         assert "Notion/" not in r["target"]
     print("PASS: Notion/** never appears as a Layer 6 relationship target/artifact")
 
