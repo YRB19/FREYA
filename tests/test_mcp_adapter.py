@@ -27,7 +27,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from freya.state_store import FreyaStateStore
-from freya.canonical_executor import CanonicalExecutor, load_real_enforcer, MODE_DRY_RUN
+from freya.canonical_executor import CanonicalExecutor, MODE_DRY_RUN
+from enforcer_support import load_real_enforcer, make_store_path
 from freya.mcp_adapter import ObsidianMCPAdapter, McpUnavailable
 
 TEST_ENTITY = "_ENFORCER_TEST"
@@ -121,8 +122,7 @@ def test_read_existing_file_plain_string_content_still_works():
 #    manifest, not just the adapter's isolated return value.
 
 def test_create_nonexistent_target_pre_existing_false_via_real_enforcer():
-    db_path = f"/tmp/freya_mcpadapter_test_{uuid.uuid4().hex[:8]}.sqlite3"
-    store = FreyaStateStore(db_path)
+    store = FreyaStateStore(make_store_path())
     enforcer = load_real_enforcer()
 
     adapter = make_adapter({
@@ -170,7 +170,7 @@ def test_create_nonexistent_target_pre_existing_false_via_real_enforcer():
     tx_id = result["transaction_id"]
     check("transaction id present in result", bool(tx_id))
 
-    manifest_path = Path.home() / ".local" / "share" / "knowledge-system" / "recovery" / tx_id / "manifest.json"
+    manifest_path = enforcer.RECOVERY_ROOT / tx_id / "manifest.json"
     check("recovery manifest was written", manifest_path.exists())
     if manifest_path.exists():
         manifest = json.loads(manifest_path.read_text())

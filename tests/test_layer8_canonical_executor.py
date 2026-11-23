@@ -22,9 +22,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from freya.state_store import FreyaStateStore
 from freya.canonical_executor import (
-    CanonicalExecutor, McpAdapter, ExecutorError, load_real_enforcer,
+    CanonicalExecutor, McpAdapter, ExecutorError,
     MODE_DRY_RUN, MODE_APPLY,
 )
+from enforcer_support import load_real_enforcer, make_store_path
 
 TEST_ENTITY = "_ENFORCER_TEST"
 TEST_PATH = "Notion/_ENFORCER_TEST.md"
@@ -105,8 +106,7 @@ class FakeMcpAdapter(McpAdapter):
 
 
 def make_store():
-    db_path = f"/tmp/freya_p8_test_{uuid.uuid4().hex[:8]}.sqlite3"
-    return FreyaStateStore(db_path)
+    return FreyaStateStore(make_store_path())
 
 
 def make_proposal(action="APPEND", canonical_path=TEST_PATH, entity=TEST_ENTITY,
@@ -164,7 +164,7 @@ def check(name, cond):
 def new_executor(mcp_available=True, initial_files=None, enforcer=None):
     store = make_store()
     mcp = FakeMcpAdapter(initial=initial_files, available=mcp_available)
-    ex = CanonicalExecutor(store, enforcer=enforcer, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=enforcer if enforcer is not None else load_real_enforcer(), mcp_adapter=mcp)
     return ex, store, mcp
 
 
@@ -363,7 +363,7 @@ def test_write_failure_leaves_recoverable_state():
 
     store = make_store()
     mcp = FailingMcp(initial={TEST_PATH: "## Notes\nExisting content.\n"})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = make_proposal()
     persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
@@ -384,7 +384,7 @@ def test_verification_failure_triggers_rollback_and_restores_exact_state():
     original = "## Notes\nExisting content.\n"
     store = make_store()
     mcp = CorruptingMcp(initial={TEST_PATH: original})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = make_proposal()
     persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
@@ -397,7 +397,7 @@ def test_verification_failure_triggers_rollback_and_restores_exact_state():
 def test_restart_detects_incomplete_transaction():
     store = make_store()
     mcp = FakeMcpAdapter(initial={TEST_PATH: "## Notes\nExisting content.\n"})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     # Simulate a crash mid-transaction: recorded but never resolved.
     store.record_transaction("tx-crashed", "plan-x", "fp-crashed", TEST_ENTITY, TEST_PATH,
                               "APPEND", MODE_APPLY, state="APPLYING", pre_hash="deadbeef")
@@ -417,7 +417,7 @@ def test_restart_recovery_releases_orphaned_path_lock():
     APPLIED_CONFIRMED case, where the lock is equally stale)."""
     store = make_store()
     mcp = FakeMcpAdapter(initial={TEST_PATH: "## Notes\nExisting content.\n"})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     store.record_transaction("tx-crashed-locked", "plan-x", "fp-crashed-locked", TEST_ENTITY, TEST_PATH,
                               "APPEND", MODE_APPLY, state="APPLYING", pre_hash="deadbeef")
     # Simulate the orphaned lock a real SIGKILL would leave behind: the
@@ -434,7 +434,7 @@ def test_restart_recovery_does_not_release_a_different_transactions_lock():
     transaction on the store is incomplete."""
     store = make_store()
     mcp = FakeMcpAdapter(initial={TEST_PATH: "## Notes\nExisting content.\n"})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     store.record_transaction("tx-crashed-elsewhere", "plan-x", "fp-crashed-elsewhere", TEST_ENTITY,
                               "Notion/SomeOtherFile.md", "APPEND", MODE_APPLY, state="APPLYING", pre_hash="deadbeef")
     assert store.acquire_path_lock(TEST_PATH, "tx-legit-inflight")
@@ -464,7 +464,7 @@ def test_duplicate_execution_idempotent():
 def test_concurrent_same_path_prevented():
     store = make_store()
     mcp = FakeMcpAdapter(initial={TEST_PATH: "## Notes\nExisting content.\n"})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     # Simulate another in-flight transaction already holding the lock.
     assert store.acquire_path_lock(TEST_PATH, "tx-other-inflight")
     proposal = make_proposal()
@@ -496,7 +496,7 @@ def test_enforcer_unavailable_blocked():
 
     store = make_store()
     mcp = FakeMcpAdapter(initial={TEST_PATH: "## Notes\nExisting content.\n"})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     ex._enforcer = None
     # monkeypatch the module-level loader path to a nonexistent file
     import freya.canonical_executor as ce_mod
@@ -796,7 +796,7 @@ def _create_proposal():
 def test_rollback_of_created_file_records_lifecycle_and_verifies_absence():
     store = make_store()
     mcp = CorruptCreateMcp()
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = _create_proposal()
     persist(store, proposal)
     check("A: precondition -- target absent before APPLY", mcp.files.get(TEST_PATH) is None)
@@ -832,7 +832,7 @@ def test_rollback_of_preexisting_file_records_lifecycle_and_verifies_hash():
     original = "## Notes\nExisting content.\n"
     store = make_store()
     mcp = CorruptingMcp(initial={TEST_PATH: original})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = make_proposal()
     persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
@@ -865,7 +865,7 @@ def _assert_rollback_not_reported_as_success(label, ex, store, result, status, e
 
 def test_rollback_delete_failure_is_not_reported_as_restored():
     store = make_store(); mcp = CorruptCreateMcp(delete_result=False, delete_removes=False)
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = _create_proposal(); persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
     _assert_rollback_not_reported_as_success("C1 delete returns not-ok", ex, store, result, "ROLLBACK_FAILED", "RESTORE_FAILED")
@@ -873,7 +873,7 @@ def test_rollback_delete_failure_is_not_reported_as_restored():
 
 def test_rollback_delete_that_silently_leaves_the_file_is_not_validated():
     store = make_store(); mcp = CorruptCreateMcp(delete_result=True, delete_removes=False)
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = _create_proposal(); persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
     _assert_rollback_not_reported_as_success("C2 delete ok=true but target remains", ex, store, result, "ROLLBACK_FAILED", "RESTORE_FAILED")
@@ -882,7 +882,7 @@ def test_rollback_delete_that_silently_leaves_the_file_is_not_validated():
 
 def test_rollback_that_cannot_reread_target_is_not_validated():
     store = make_store(); mcp = CorruptCreateMcp(unreadable_after_delete=True)
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = _create_proposal(); persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
     _assert_rollback_not_reported_as_success("C3 absence cannot be re-read", ex, store, result, "ROLLBACK_FAILED", "RESTORE_FAILED")
@@ -899,7 +899,7 @@ def test_rollback_overwrite_failure_of_preexisting_file_is_not_reported_as_resto
             return False
 
     store = make_store(); mcp = CorruptNoRestoreMcp(initial={TEST_PATH: "## Notes\nExisting content.\n"})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = make_proposal(); persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
     _assert_rollback_not_reported_as_success("C4 pre-existing restore fails", ex, store, result, "ROLLBACK_FAILED", "RESTORE_FAILED")
@@ -939,7 +939,7 @@ def test_create_stale_when_target_now_exists():
     (which overwrites unconditionally)."""
     store = make_store()
     mcp = FakeMcpAdapter(initial={TEST_PATH: "# SOMEONE ELSE CREATED THIS SINCE PLANNING\n"})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = _create_proposal()
     persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
@@ -1004,7 +1004,7 @@ def test_rolled_back_proposal_can_be_retried_after_underlying_fault_clears():
     and reach COMMITTED -- rollback is not an idempotency-cache entry."""
     store = make_store()
     broken_mcp = CorruptCreateMcp()
-    ex = CanonicalExecutor(store, mcp_adapter=broken_mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=broken_mcp)
     proposal = _create_proposal()
     persist(store, proposal)
 
@@ -1016,7 +1016,7 @@ def test_rolled_back_proposal_can_be_retried_after_underlying_fault_clears():
 
     # Underlying fault clears: retry against a working adapter, same store/fingerprint.
     working_mcp = FakeMcpAdapter()
-    ex2 = CanonicalExecutor(store, mcp_adapter=working_mcp)
+    ex2 = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=working_mcp)
     retry = ex2.execute_proposal(proposal, mode=MODE_APPLY)
     check("retry of the same fingerprint after rollback is NOT permanently poisoned",
           retry["status"] != "ALREADY_APPLIED")
@@ -1033,7 +1033,7 @@ def test_path_lock_prevents_duplicate_write_under_concurrent_attempt():
     check: the loser is BLOCKED by the lock, never proceeds to _dispatch_write."""
     store = make_store()
     mcp = FakeMcpAdapter()
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     proposal = _create_proposal()
     persist(store, proposal)
     # Simulate a second in-flight transaction already holding the lock for
@@ -1113,7 +1113,7 @@ def test_replace_section_catches_unrelated_content_corruption_and_rolls_back():
 
     store = make_store()
     mcp = CorruptingSectionMcp(initial={TEST_PATH: _MULTI_SECTION_DOC})
-    ex = CanonicalExecutor(store, mcp_adapter=mcp)
+    ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     new_body = "n8n's own database was directly observed as SQLite. [OBSERVED, HIGH -- dated evidence]"
     proposal = make_proposal(action="REPLACE_SECTION", section="Known Relationships",
                               current_content=_MULTI_SECTION_DOC, proposed_content=new_body)
