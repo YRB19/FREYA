@@ -1,5 +1,50 @@
 # FREYA
 
+## Runtime deployment — 27 November 2026
+
+`deploy/install.py` prepares versioned releases with a private virtual
+environment and a tested watchdog constraint. It smoke-tests extraction and
+planning against a temporary vault/database before activation. `--activate`
+backs up the prior launch agent and SQLite database, switches the `current`
+symlink, and starts the service with the release's Python. Startup failure
+restores the old launcher and release link; database backups are never
+automatically restored over newer state. The old flat installation and logs
+are preserved. Each release includes source hashes in `release.json`.
+
+The generated launch agent explicitly uses `--canonical-reader obsidian`.
+This connects planning to live MCP reads while the daemon remains **PLAN_ONLY**;
+it does not invoke the canonical executor. Each plan reads a given canonical
+note once. MCP failures produce `CANONICAL_STATE_UNVERIFIABLE` escalations and
+back off for 30 seconds, rather than recording an empty snapshot or repeatedly
+waiting on an unavailable server. Credentials come from the configured vault's
+existing plugin configuration and are not copied into the launch agent.
+
+Watchdog callbacks and periodic reconciliation share a serialized processing
+lock, matching the SQLite store's single-writer contract when several files
+change together.
+
+Validation: 202 pytest tests pass, including missing-root rejection, launcher
+configuration, fresh snapshots across plans, MCP outage backoff, credential-root
+selection and fail-closed handling of missing notes. Installation also runs an
+end-to-end smoke test using the release's actual Python and dependencies.
+A live MCP/enforcer validation also reached `DRY_RUN_VALIDATED` using a
+temporary database and recovery directory; the canonical note and production
+database/recovery inventory remained unchanged.
+
+Live read-only investigation confirmed the rollback-test and crash-before-write
+targets are absent; the crash-after-write target exactly matches its persisted
+CREATE proposal; the crash-during-rollback target exists but differs from its
+proposal. Historical transaction/enforcer lifecycle disagreements remain
+reported. No transaction repair, residue suppression or canonical cleanup is
+performed as part of deployment.
+
+The activated launch agent completed its first reconciliation (230 on-disk
+files, 244 rechecks) with zero failed files. Verification found all 52 canonical
+files unchanged, unchanged transaction/event/lock tables, and an unchanged
+recovery inventory. The running pipeline produced 17 new plans, and the ledger
+contains 28 proposals with canonical snapshots. Local verification reports are
+saved in `~/freya_backups/runtime_20261127_{readonly,activation}.json`.
+
 ## Audit follow-up — 23 November 2026
 
 Reviewed the Phase 9A install, regression and smoke reports saved in
@@ -458,27 +503,23 @@ Every file that reaches classification right now stops at `NEEDS_REVIEW` with an
 
 Running the watcher anywhere else would require tunneling both of those back to wherever it ran, for zero benefit.
 
-## Install (once you're ready to run it on your Mac)
+## Install on your Mac
 
 ```bash
-mkdir -p ~/.local/share/knowledge-system/freya
-# copy freya/, main.py, requirements.txt into that directory
-cd ~/.local/share/knowledge-system/freya
-pip3 install -r requirements.txt --break-system-packages
+# From this checkout, using Python 3.10+ (for example Homebrew python3):
+python3 deploy/install.py             # prepare and smoke-test; service unchanged
+python3 deploy/install.py --activate  # prepare, back up, install and start
 
-# test without installing the service first:
-python3 main.py --reconcile-once
-
-# then install as a real service:
-cp deploy/com.yoboxo.freya.plist ~/Library/LaunchAgents/
-launchctl load ~/Library/LaunchAgents/com.yoboxo.freya.plist
-
-# check it's alive:
-launchctl list | grep freya
+# Check the installed service:
+launchctl print gui/$(id -u)/com.yoboxo.freya
 tail -f ~/.local/share/knowledge-system/freya/freya.log
 ```
 
-To stop it: `launchctl unload ~/Library/LaunchAgents/com.yoboxo.freya.plist`
+The checked-in plist is a template rendered by the installer; do not copy it
+directly into LaunchAgents. Use `--root` and `--data-dir` to override the vault
+and state locations. Runtime packages are installed only inside each release's
+virtual environment. To stop it:
+`launchctl bootout gui/$(id -u)/com.yoboxo.freya`.
 
 ## Next session
 
