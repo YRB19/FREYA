@@ -103,6 +103,9 @@ class FreyaWatcher:
         self.store = store
         self.on_ready = on_ready
         self.ignore_check = ignore_check or (lambda rel: False)
+        # Debounce callbacks run on separate Timer threads. The shared
+        # SQLite store and pipeline require one writer at a time.
+        self._settle_lock = threading.RLock()
         self._observer = Observer()
         self._handler = _DebouncedHandler(self.root, self._settle)
 
@@ -118,6 +121,10 @@ class FreyaWatcher:
     # ---- core settle logic (shared by live events + reconciliation) ----
 
     def _settle(self, abspath: Path) -> None:
+        with self._settle_lock:
+            self._settle_serial(abspath)
+
+    def _settle_serial(self, abspath: Path) -> None:
         rel = _vault_relative(self.root, abspath)
 
         if is_protected_path(rel):
@@ -158,6 +165,10 @@ class FreyaWatcher:
           - hash mismatches (content changed while FREYA was down)
         Returns a summary dict for health reporting.
         """
+        with self._settle_lock:
+            return self._reconcile_serial()
+
+    def _reconcile_serial(self) -> dict:
         seen_on_disk: set[str] = set()
         settled = 0
         for p in self.root.rglob("*"):

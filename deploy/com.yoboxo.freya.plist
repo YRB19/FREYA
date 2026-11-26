@@ -7,12 +7,19 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/bin/python3</string>
-        <string>/Users/yoboxo/.local/share/knowledge-system/freya/main.py</string>
+        <string>@PYTHON@</string>
+        <string>@MAIN@</string>
+        <string>--root</string><string>@VAULT_ROOT@</string>
+        <string>--state-db</string><string>@STATE_DB@</string>
+        <string>--log-file</string><string>@LOG_FILE@</string>
+        <string>--canonical-reader</string><string>obsidian</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/yoboxo/.local/share/knowledge-system/freya</string>
+    <string>@WORKING_DIR@</string>
+
+    <key>EnvironmentVariables</key>
+    <dict><key>PYTHONUNBUFFERED</key><string>1</string></dict>
 
     <key>RunAtLoad</key>
     <true/>
@@ -24,12 +31,12 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/Users/yoboxo/.local/share/knowledge-system/freya/launchd_stdout.log</string>
+    <string>@STDOUT@</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/yoboxo/.local/share/knowledge-system/freya/launchd_stderr.log</string>
+    <string>@STDERR@</string>
 
     <key>ThrottleInterval</key>
-    <integer>10</integer>
+    <integer>30</integer>
 </dict>
 </plist>
