@@ -426,6 +426,16 @@ def build_plan(
     apply stage (fingerprint collision = already planned).
     """
     proposals: list[ChangeProposal] = []
+    # One note snapshot per plan: avoids repeated network reads and mixing
+    # versions when several proposals concern the same canonical note.
+    snapshots: dict[str, Optional[str]] = {}
+
+    def read_snapshot(path: str) -> Optional[str]:
+        if path not in snapshots:
+            snapshots[path] = canonical_reader(path)
+        return snapshots[path]
+
+    reader = read_snapshot if canonical_reader is not None else None
     for fact in facts:
         # Relationship-shaped predicates are Layer 6's job, not Layer 7's
         # fact-planning path — skip them here to avoid double-proposing
@@ -435,10 +445,10 @@ def build_plan(
             "FEEDS_INTO", "PREVIOUSLY_USED", "SUPERSEDED_BY",
         }:
             continue
-        proposals.append(plan_fact(fact, source_file, canonical_reader=canonical_reader))
+        proposals.append(plan_fact(fact, source_file, canonical_reader=reader))
 
     for rel in relationships:
-        proposals.append(plan_relationship(rel, canonical_reader=canonical_reader))
+        proposals.append(plan_relationship(rel, canonical_reader=reader))
 
     escalations = [p.to_dict() for p in proposals if p.action == "ESCALATE"]
     blocked = [p.to_dict() for p in proposals if p.action == "BLOCKED"]

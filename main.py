@@ -17,7 +17,8 @@ import sys
 import time
 from pathlib import Path
 
-from freya.classifier import is_historical_path
+import freya.pipeline as pipeline
+from freya.canonical_reader import CanonicalReader
 from freya.pipeline import handle_file
 from freya.state_store import FreyaStateStore
 from freya.watcher import FreyaWatcher
@@ -33,7 +34,11 @@ def main() -> None:
     parser.add_argument("--state-db", default=DEFAULT_STATE_DB)
     parser.add_argument("--log-file", default=str(Path.home() / ".local" / "share" / "knowledge-system" / "freya" / "freya.log"))
     parser.add_argument("--reconcile-once", action="store_true", help="run one reconciliation pass and exit (for testing)")
+    parser.add_argument("--canonical-reader", choices=("none", "obsidian"), default="none",
+                        help="Read live canonical notes through MCP when planning; never applies proposals")
     args = parser.parse_args()
+    if not Path(args.root).is_dir():
+        parser.error(f"vault root is not a directory: {args.root}")
 
     Path(args.state_db).parent.mkdir(parents=True, exist_ok=True)
     Path(args.log_file).parent.mkdir(parents=True, exist_ok=True)
@@ -44,6 +49,8 @@ def main() -> None:
         handlers=[logging.FileHandler(args.log_file), logging.StreamHandler(sys.stdout)],
     )
     log = logging.getLogger("freya.main")
+    pipeline.CANONICAL_READER = CanonicalReader(args.root) if args.canonical_reader == "obsidian" else None
+    log.info("execution_mode=PLAN_ONLY canonical_reader=%s", args.canonical_reader)
 
     store = FreyaStateStore(args.state_db)
 

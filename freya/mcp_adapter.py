@@ -51,13 +51,14 @@ class McpUnavailable(Exception):
 
 
 class ObsidianMCPAdapter:
-    def __init__(self, base_url: str = DEFAULT_URL, api_key: Optional[str] = None, timeout: float = 10.0):
+    def __init__(self, base_url: str = DEFAULT_URL, api_key: Optional[str] = None, timeout: float = 10.0,
+                 vault_root: str = DEFAULT_VAULT_ROOT):
         self.base_url = base_url
         # No credential is bundled or hunted for here. If the server
         # requires auth (it does, per manual probe: 401 without a token)
         # and OBSIDIAN_MCP_TOKEN isn't set, every call correctly fails and
         # ping() returns False -- BLOCKED, not a silent bypass.
-        self.api_key = api_key or os.environ.get("OBSIDIAN_MCP_TOKEN") or _resolve_token_from_plugin_config()
+        self.api_key = api_key or os.environ.get("OBSIDIAN_MCP_TOKEN") or _resolve_token_from_plugin_config(vault_root)
         self.timeout = timeout
         self._id = 0
 
