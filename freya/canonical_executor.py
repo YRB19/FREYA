@@ -679,10 +679,20 @@ class CanonicalExecutor:
         for tx in self.store.list_incomplete_transactions():
             canonical_path = tx["canonical_path"]
             try:
-                current_text = self.mcp.read(canonical_path) if canonical_path else None
+                if not canonical_path:
+                    raise ExecutorError("transaction has no canonical path")
+                current_text = self.mcp.read(canonical_path)
+                if current_text is not None and not isinstance(current_text, str):
+                    raise ExecutorError("invalid canonical read result")
                 current_hash = _sha256(current_text)
             except Exception:
-                current_hash = None
+                # An outage is not evidence of absence, even for CREATE
+                # (whose pre_hash is None). Keep its lock for review.
+                self.store.update_transaction(tx["transaction_id"], state="RECOVERY_REQUIRED")
+                self._event(tx["transaction_id"], "RESTART_RECOVERY", result="READ_UNAVAILABLE")
+                results.append({"transaction_id": tx["transaction_id"],
+                                "classification": "READ_UNAVAILABLE", "new_state": "RECOVERY_REQUIRED"})
+                continue
 
             if tx.get("post_hash") and current_hash == tx.get("post_hash"):
                 classification, new_state = "APPLIED_CONFIRMED", "COMMITTED"
