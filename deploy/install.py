@@ -69,6 +69,22 @@ def install_agent(content, agent):
         temporary.unlink(missing_ok=True)
 
 
+def bootstrap_agent(domain, agent, attempts=10, delay=0.5):
+    # launchctl can return EIO while the just-removed service is still
+    # tearing down. A later identical bootstrap succeeds. Bound retries
+    # to this observed exit code; permanent configuration errors fail fast.
+    for attempt in range(attempts):
+        result = subprocess.run(["launchctl", "bootstrap", domain, str(agent)],
+                                capture_output=True, text=True)
+        if result.returncode == 0:
+            return
+        if result.returncode != 5 or attempt == attempts - 1:
+            if result.stderr:
+                print(result.stderr, file=sys.stderr, end="")
+            result.check_returncode()
+        time.sleep(delay)
+
+
 def smoke_test(release):
     with tempfile.TemporaryDirectory(prefix="freya_deploy_smoke_") as td:
         sandbox = Path(td)
@@ -166,7 +182,7 @@ def main():
         switch_link(current, release)
         install_agent(prepared_plist.read_bytes(), agent)
         run("plutil", "-lint", agent)
-        run("launchctl", "bootstrap", domain, agent)
+        bootstrap_agent(domain, agent)
         check_service(service)
         run("launchctl", "print", service)
     except Exception:
@@ -176,9 +192,10 @@ def main():
         elif current.is_symlink():
             current.unlink()
         if (backup / agent.name).exists():
-            shutil.copy2(backup / agent.name, agent)
+            install_agent((backup / agent.name).read_bytes(), agent)
             if was_running:
-                run("launchctl", "bootstrap", domain, agent)
+                bootstrap_agent(domain, agent)
+                check_service(service)
         elif agent.exists():
             agent.unlink()
         raise

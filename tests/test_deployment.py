@@ -7,7 +7,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from deploy.install import install_agent, render_plist
+import pytest
+
+from deploy.install import bootstrap_agent, install_agent, render_plist
 from freya.state_store import FreyaStateStore
 from freya.watcher import FreyaWatcher
 
@@ -48,6 +50,35 @@ def test_agent_replacement_does_not_keep_old_attributes(tmp_path):
     if sys.platform == "darwin":
         attributes = subprocess.check_output(["xattr", str(agent)], text=True)
         assert "com.apple.quarantine" not in attributes.splitlines()
+
+
+def test_bootstrap_retries_transient_teardown_failure(monkeypatch, tmp_path):
+    calls = []
+
+    def launch(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 5 if len(calls) < 3 else 0, "", "transient EIO")
+
+    monkeypatch.setattr("deploy.install.subprocess.run", launch)
+    monkeypatch.setattr("deploy.install.time.sleep", lambda delay: None)
+    bootstrap_agent("gui/502", tmp_path / "agent.plist")
+    assert len(calls) == 3
+    assert all(c == ["launchctl", "bootstrap", "gui/502", str(tmp_path / "agent.plist")] for c in calls)
+
+
+@pytest.mark.parametrize("code,expected_attempts", [(78, 1), (5, 3)])
+def test_bootstrap_errors_are_bounded(monkeypatch, tmp_path, code, expected_attempts):
+    calls = []
+
+    def launch(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, code, "", "failed")
+
+    monkeypatch.setattr("deploy.install.subprocess.run", launch)
+    monkeypatch.setattr("deploy.install.time.sleep", lambda delay: None)
+    with pytest.raises(subprocess.CalledProcessError):
+        bootstrap_agent("gui/502", tmp_path / "agent.plist", attempts=3)
+    assert len(calls) == expected_attempts
 
 
 def test_simultaneous_events_use_one_pipeline_writer(tmp_path):

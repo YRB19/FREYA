@@ -24,7 +24,7 @@ Restart recovery also distinguishes unavailable/malformed MCP reads from absent
 files. Such reads produce `READ_UNAVAILABLE` and retain the lock for review.
 They can no longer be misclassified as `NOT_APPLIED` when `pre_hash` is null.
 
-Validation: 225 pytest tests pass. Live verification preserved all previous
+Validation: 228 pytest tests pass. Live verification preserved all previous
 events, unrelated transactions/recovery artifacts, other canonical notes, and
 the intentionally retained `tx-d9d44f355acd4b87` test lock. The database and
 original artifacts were backed up before repair. Detailed local evidence is in
@@ -43,6 +43,10 @@ and an implementation relationship to "implementation roadmap;". Extraction
 must distinguish project-level claims from incidental prose before these plans
 can be approved. Recovery health is not an assertion that canonical updates are
 ready for automatic execution. Earlier dated findings below are historical.
+
+Deployment now retries transient launchd bootstrap exit code 5 for a bounded
+period after stopping an agent. Rollback uses the same retry and startup
+verification, and installs the old plist on a fresh inode to avoid stale attributes.
 
 ## Runtime deployment — 27 November 2026
 
