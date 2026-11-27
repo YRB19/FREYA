@@ -1,5 +1,49 @@
 # FREYA
 
+## Reviewed recovery — 27 November 2026
+
+Phase 9A recovery reconciliation is now **HEALTHY**, with zero active warnings.
+Four historical disposable crash/rollback transactions were restored to their
+recorded absent pre-state and independently verified through fresh MCP reads:
+`tx-9890a2b96e4f47a3`, `tx-f6906718ee2b489d`, `tx-f721879e06994d71`, and
+`tx-fca88f3a568b45ef`. The unexpected rollback target contained the crash test's
+literal corrupted payload; the after-write target exactly matched its stored
+disposable CREATE proposal. Only those two disposable files required deletion.
+
+`freya.recovery.restore_reviewed_transaction` is an explicit operator API,
+never invoked by the daemon. It requires a reviewed current SHA-256 (or `None`
+for confirmed absence), consistent approved recovery evidence, and an unoccupied
+path lock. It backs up observed content and metadata before restoration, uses
+current enforcer scope for every MCP mutation, and requires independent read-back
+and enforcer attestation before recording `ROLLED_BACK`. An already restored
+target can be attested even if its entity has since left the scope registry;
+this grants no write access. Failed verification retains a recovery-required
+state and the recovery lock. Earlier events and manifest history are preserved.
+
+Restart recovery also distinguishes unavailable/malformed MCP reads from absent
+files. Such reads produce `READ_UNAVAILABLE` and retain the lock for review.
+They can no longer be misclassified as `NOT_APPLIED` when `pre_hash` is null.
+
+Validation: 225 pytest tests pass. Live verification preserved all previous
+events, unrelated transactions/recovery artifacts, other canonical notes, and
+the intentionally retained `tx-d9d44f355acd4b87` test lock. The database and
+original artifacts were backed up before repair. Detailed local evidence is in
+`~/freya_backups/reviewed_recovery_20261127T093628Z/report.json`.
+
+The latest 17 real production plans were separately dry-run against live MCP
+notes using a database copy and temporary recovery storage: seven proposals
+reached `DRY_RUN_VALIDATED`, four were `NOT_APPLICABLE`, and the other plans
+contained no proposals. Production canonical notes, transaction ledger, and
+recovery artifacts were unchanged by this validation. Results are in
+`~/freya_backups/pending_plans_20261127T093457Z/report.json`.
+
+**PLAN_ONLY remains required.** Executor validation does not establish semantic
+quality: the pending edits include purpose fragments such as "for final mixes"
+and an implementation relationship to "implementation roadmap;". Extraction
+must distinguish project-level claims from incidental prose before these plans
+can be approved. Recovery health is not an assertion that canonical updates are
+ready for automatic execution. Earlier dated findings below are historical.
+
 ## Runtime deployment — 27 November 2026
 
 `deploy/install.py` prepares versioned releases with a private virtual
