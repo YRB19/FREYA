@@ -77,7 +77,8 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     record signals a conflict is waiting for review.
     """
     existing = store.get(rel)
-    if (existing.extraction_status == "COMPLETE"
+    if (existing.extraction_status in {"COMPLETE", "NEEDS_REVIEW"}
+            and existing.extraction_version == EXTRACTOR_VERSION
             and existing.extracted_content_hash == content_hash
             and content_hash):
         store.audit(rel, existing.entity, "extraction_skipped_unchanged",
@@ -92,12 +93,16 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     merged_relationships: list[dict] = []
     merged_conflicts: list[dict] = []
     merged_unknowns: list[dict] = []
+    review_candidates: list[dict] = []
     escalation_packet = None
     overall_status = "COMPLETE"
     confidences = []
+    upgrading = existing.extraction_version is not None and existing.extraction_version != EXTRACTOR_VERSION
 
     for entity in entities:
-        known_fps = store.known_fingerprints_for_entity(entity)
+        # A rule upgrade must rebuild this source's full plan; old ledger
+        # dedup must not hide still-valid facts during that one-time pass.
+        known_fps = set() if upgrading else store.known_fingerprints_for_entity(entity)
         result = extract_knowledge(
             entity, rel, content_hash or "", content, category,
             canonical_lookup=CANONICAL_LOOKUP, known_fingerprints=known_fps,
@@ -117,6 +122,7 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
         merged_relationships.extend(result.relationships)
         merged_conflicts.extend(result.conflicts)
         merged_unknowns.extend(result.unknowns)
+        review_candidates.extend(result.review_candidates)
         confidences.append(result.confidence)
         if result.status == "NEEDS_REVIEW":
             overall_status = "NEEDS_REVIEW"
@@ -126,14 +132,17 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     # Both run every pass regardless of Layer 5's overall_status -- a
     # Layer 5 escalation on one fact doesn't block planning for the rest.
     resolved_relationships = _run_relationship_engine(rel, observed_facts, store)
-    _run_canonical_planner(rel, entities, merged_facts, resolved_relationships, store)
+    _run_canonical_planner(rel, entities, merged_facts, resolved_relationships, store,
+                           review_candidates=review_candidates)
 
     conf_rank = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}
     overall_confidence = max(confidences, key=lambda c: conf_rank[c]) if confidences else "LOW"
 
     extracted_knowledge = {
         "facts": merged_facts,
+        "observed_facts": observed_facts,
         "unknowns": merged_unknowns,
+        "review_candidates": review_candidates,
         "entities": entities,
         "extractor_version": EXTRACTOR_VERSION,
     }
@@ -149,12 +158,44 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
         extracted_content_hash=content_hash or "",
         extraction_version=EXTRACTOR_VERSION,
     )
+    if upgrading:
+        _review_previous_graph_evidence(rel, entities, store)
     store.set_status(
         rel, "NEEDS_REVIEW",
         escalated=bool(escalation_packet),
         escalation_reason=(escalation_packet.get("reason") if escalation_packet
                             else "awaiting Layer 6 (relationship engine)"),
     )
+
+
+def _review_previous_graph_evidence(rel: str, entities: list[str], store: FreyaStateStore) -> None:
+    """Rule upgrades can withdraw a claim, never delete its recorded history.
+
+    Wait until every supporting source has been re-extracted. Any current
+    corroborating source keeps the relationship active; unknown/missing
+    sources are not treated as evidence that it is wrong.
+    """
+    supported_by_source = {}
+    for relationship in store.get_relationships_for_entities(entities):
+        sources = relationship.get("source_files") or []
+        if relationship["status"] != "ACTIVE" or rel not in sources:
+            continue
+        for source in sources:
+            if source in supported_by_source:
+                continue
+            record = store.get(source)
+            knowledge = record.extracted_knowledge if record else None
+            if (not record or record.extraction_version != EXTRACTOR_VERSION
+                    or not knowledge or "observed_facts" not in knowledge):
+                supported_by_source[source] = None
+            else:
+                supported_by_source[source] = {
+                    relationship_fingerprint(c.source, c.rel_type, c.target)
+                    for c in facts_to_candidates(knowledge["observed_facts"])
+                }
+        evidence = [supported_by_source[source] for source in sources]
+        if all(fps is not None and relationship["fingerprint"] not in fps for fps in evidence):
+            store.mark_relationship_for_review(relationship["fingerprint"], rel, EXTRACTOR_VERSION)
 
 
 def _run_relationship_engine(rel: str, facts: list[dict], store: FreyaStateStore) -> list[dict]:
@@ -199,7 +240,8 @@ def _run_relationship_engine(rel: str, facts: list[dict], store: FreyaStateStore
 
 
 def _run_canonical_planner(rel: str, entities: list[str], facts: list[dict],
-                            resolved_relationships: list[dict], store: FreyaStateStore) -> None:
+                            resolved_relationships: list[dict], store: FreyaStateStore,
+                            *, review_candidates: Optional[list[dict]] = None) -> None:
     """
     Layer 7 hook. Builds a Layer 7 change plan from this pass's Layer 5
     facts and Layer 6's resolved relationship records, then persists the
@@ -208,7 +250,8 @@ def _run_canonical_planner(rel: str, entities: list[str], facts: list[dict],
     ONLY, nothing here or reachable from here touches Notion/**.
     """
     plan_id = f"plan-{uuid.uuid4().hex[:12]}"
-    plan = build_plan(plan_id, facts, resolved_relationships, rel, canonical_reader=CANONICAL_READER, origin="PRODUCTION")
+    plan = build_plan(plan_id, facts, resolved_relationships, rel, canonical_reader=CANONICAL_READER,
+                      origin="PRODUCTION", review_candidates=review_candidates)
     store.record_plan(plan, source_file=rel)
     store.record_proposals(plan["proposals"], plan_id=plan_id)
 

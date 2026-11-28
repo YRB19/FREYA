@@ -1,5 +1,46 @@
 # FREYA
 
+## Extraction quality — 27 November 2026
+
+Extractor version 2 requires an explicit matching project subject for prose
+purpose, implementation, runtime, hosting, and dependency claims. Noun uses of
+"tracks", incomplete purpose objects, unrecognized implementation descriptions,
+and arrows with unspecified semantics become review candidates. Clear claims
+such as "UsageOS tracks Claude usage" and "UsageOS is a FastAPI + React
+application using PostgreSQL" remain supported. Implicit subjects and unfamiliar
+technologies are deliberately reviewable rather than asserted as current facts.
+
+Archived `Claude Data/` conversations also require authorship review: an export
+does not establish that its text was a user statement. Candidate excerpts remain
+available in extraction results and grouped `ESCALATE` proposals, one per source
+and project. Grouping preserves distinct evidence while avoiding hundreds of
+separate review tasks. Quoted and unquoted API credentials are redacted before
+they can reach these packets.
+
+The extraction cache now checks the rule version as well as the content hash.
+An upgrade rebuilds the full plan once, even when the bytes are unchanged and
+their fingerprints already exist. Unchanged results awaiting review are cached
+without losing the review packet. Plans record their extractor version; the
+executor refuses historical proposals whose source has since been upgraded.
+Changing caller-supplied metadata cannot bypass the persisted version check.
+
+Graph claims unsupported by the new extraction are marked `NEEDS_REVIEW` only
+after all recorded supporting sources have been re-extracted. Original evidence
+and source lists remain intact. A still-corroborated claim remains active, and
+unread/review-pending sources are not treated as disproving it. Reviewed graph
+rows cannot become write proposals. Superseded rows are rendered as SUPERSEDED,
+even if their original temporal field still says IMPLEMENTED.
+
+Validation: **265 pytest tests and all eight legacy suites pass**. A full trial
+reprocessed 171 sources in a database copy, preserved production notes, recovery
+artifacts and transaction history, and rejected the original seven bad proposals
+as STALE. The regenerated plans contained 74 grouped reviews covering 808
+candidates and one NO_CHANGE; all 75 dry-run results were NOT_APPLICABLE, with
+zero canonical writes proposed. Twenty-one old graph claims required review.
+Local evidence: `~/freya_backups/extraction_quality_20261127T130544Z/trial.json`.
+FREYA remains **PLAN_ONLY**; review candidates still need clarification or
+discarding before any new canonical change can be approved.
+
 ## Reviewed recovery — 27 November 2026
 
 Phase 9A recovery reconciliation is now **HEALTHY**, with zero active warnings.
