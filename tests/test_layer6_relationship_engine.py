@@ -121,7 +121,7 @@ def test_known_target_with_trailing_clause_not_rejected():
     # object text often carries a trailing clause ("PostgreSQL for
     # storage"), and the original exact-match granularity filter silently
     # dropped an unambiguously ecosystem-relevant dependency because of it.
-    result = extract_knowledge("UsageOS", "x.md", "h8b", "Depends on PostgreSQL for storage.", "documentation")
+    result = extract_knowledge("UsageOS", "x.md", "h8b", "UsageOS depends on PostgreSQL for storage.", "documentation")
     cands = facts_to_candidates(result.facts)
     assert any(c.rel_type == "DEPENDS_ON" and "PostgreSQL" in c.target for c in cands), \
         "a trailing clause on an otherwise-known target caused it to be filtered out"

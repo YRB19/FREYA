@@ -40,9 +40,9 @@ from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Callable, Optional
 
-from .classifier import redact_for_extraction
+from .classifier import is_historical_path, redact_for_extraction
 
-EXTRACTOR_VERSION = 1
+EXTRACTOR_VERSION = 2
 
 FACT_TYPES = {
     "PURPOSE", "ARCHITECTURE", "IMPLEMENTATION", "RUNTIME", "DEPENDENCY",
@@ -163,6 +163,7 @@ class ExtractionResult:
     relationships: list = field(default_factory=list)
     conflicts: list = field(default_factory=list)
     unknowns: list = field(default_factory=list)
+    review_candidates: list = field(default_factory=list)
     confidence: str = "LOW"
     status: str = "COMPLETE"          # COMPLETE | NEEDS_REVIEW
     escalation: Optional[dict] = None
@@ -196,9 +197,6 @@ def _strip_generic_noun(text: str) -> str:
 # Prose extraction (documentation / project_specification)
 # ---------------------------------------------------------------------
 
-_ARROW_SPLIT = re.compile(r"\s*(?:->|→)\s*")
-
-
 def _split_sentences(text: str) -> list[str]:
     """Cheap heuristic splitter — good enough for pattern matching, not
     intended as NLP-grade sentence segmentation. Newlines (bullet items,
@@ -223,65 +221,113 @@ def _is_negated(sentence: str, match_start: int, lookback: int = 40) -> bool:
     return bool(_NEGATION_WINDOW.search(window))
 
 
-def _extract_from_prose(entity: str, content: str, category: str) -> list[Fact]:
+def _project_subject(prefix: str, entity: str) -> bool:
+    prefix = re.sub(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]", r"\1", prefix)
+    prefix = re.sub(r"[`*_]", "", prefix).strip()
+    prefix = re.sub(r"^(?:[-+>]\s*|\d+[.)]\s*)", "", prefix)
+    name = re.escape(entity.split("/")[-1])
+    return bool(re.fullmatch(rf"(?:the\s+)?{name}(?:\s+(?:currently|also))?\s*", prefix, re.I))
+
+
+def _implementation_target(text: str) -> bool:
+    # Unknown technologies remain reviewable; descriptive app categories
+    # and clause fragments are not evidence of an implementation stack.
+    terms = set(_FRAMEWORK_IMPORT_MAP) | {
+        "python", "javascript", "typescript", "node.js", "rust", "go", "java",
+        "kotlin", "swift", "ruby", "php", "c++", "c#", ".net",
+    }
+    return not re.search(r"[;:!?]", text) and any(
+        re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.I) for term in terms
+    )
+
+
+def _extract_from_prose(entity: str, content: str, category: str, reviews: list) -> list[Fact]:
     facts: list[Fact] = []
     ev = "USER_STATEMENT"
     conf = "MEDIUM"
 
+    def review(predicate, obj, sentence, reason):
+        candidate = {"entity": entity, "predicate": predicate, "object": obj.strip()[:200],
+                     "source_excerpt": sentence[:200], "reason": reason}
+        if candidate not in reviews:
+            reviews.append(candidate)
+
     for sentence in _split_sentences(content):
         if "->" in sentence or "→" in sentence:
-            parts = [p.strip() for p in _ARROW_SPLIT.split(sentence) if p.strip()]
-            for i in range(len(parts) - 1):
-                facts.append(_make_fact(entity, "ARCHITECTURE", "FEEDS_INTO", parts[i + 1],
-                                         temporal_override=None, evidence_type=ev, confidence=conf,
-                                         excerpt=sentence, sentence=sentence))
+            # Arrows also express phase ordering, upgrades, and goals.
+            # Neither endpoint ownership nor relationship type is proven.
+            review("FEEDS_INTO", sentence, sentence, "UNSPECIFIED_ARROW_RELATIONSHIP")
             continue
 
         m = re.search(r"(?i)\btracks\s+(?P<obj>.+?)\.?$", sentence)
         if m:
-            facts.append(_make_fact(entity, "PURPOSE", "PURPOSE", m.group("obj"),
-                                     temporal_override="OBSERVED_CURRENT", evidence_type=ev, confidence=conf,
-                                     excerpt=sentence, sentence=sentence))
+            obj = m.group("obj")
+            if not _project_subject(sentence[:m.start()], entity):
+                review("PURPOSE", obj, sentence, "AMBIGUOUS_PROJECT_SUBJECT")
+            elif re.match(r"(?i)^(for|with|and|or|through|to|from|by|at|on|in|of)\b", obj):
+                review("PURPOSE", obj, sentence, "INCOMPLETE_PURPOSE_OBJECT")
+            else:
+                facts.append(_make_fact(entity, "PURPOSE", "PURPOSE", obj,
+                                         temporal_override=None, evidence_type=ev, confidence=conf,
+                                         excerpt=sentence, sentence=sentence))
 
         m = re.search(r"(?i)\bis (?:a|an) (?P<stack>[^.]+?) (?:application|app|stack)\b(?:\s+using\s+(?P<dep>[^.]+))?", sentence)
         if m:
+            subject_matches = _project_subject(sentence[:m.start()], entity)
             for tok in re.split(r"\s*\+\s*|\s*,\s*", m.group("stack")):
                 tok = tok.strip()
                 if tok:
-                    facts.append(_make_fact(entity, "IMPLEMENTATION", "IMPLEMENTED_AS", tok,
-                                             temporal_override=None, evidence_type=ev, confidence=conf,
-                                             excerpt=sentence, sentence=sentence))
-            if m.group("dep"):
+                    if not subject_matches or not _implementation_target(tok):
+                        review("IMPLEMENTED_AS", tok, sentence, "AMBIGUOUS_IMPLEMENTATION_CLAIM")
+                    else:
+                        facts.append(_make_fact(entity, "IMPLEMENTATION", "IMPLEMENTED_AS", tok,
+                                                 temporal_override=None, evidence_type=ev, confidence=conf,
+                                                 excerpt=sentence, sentence=sentence))
+            if m.group("dep") and subject_matches:
                 facts.append(_make_fact(entity, "DEPENDENCY", "USES", m.group("dep"),
                                          temporal_override=None, evidence_type=ev, confidence=conf,
                                          excerpt=sentence, sentence=sentence))
 
         m = re.search(r"(?i)\bruns\s+as\s+(?:a|an)\s+(?P<impl>[^.]+?)\s+on\s+(?P<host>[^.]+?)\.?$", sentence)
         if m:
-            facts.append(_make_fact(entity, "IMPLEMENTATION", "IMPLEMENTED_AS", _strip_generic_noun(m.group("impl")),
-                                     temporal_override=None, evidence_type=ev, confidence=conf,
-                                     excerpt=sentence, sentence=sentence))
-            facts.append(_make_fact(entity, "RUNTIME", "RUNS_ON", m.group("host"),
-                                     temporal_override=None, evidence_type=ev, confidence=conf,
-                                     excerpt=sentence, sentence=sentence))
-        else:
-            m = re.search(r"(?i)\bruns\s+(?:locally\s+)?on\s+(?P<host>[^.]+?)\.?$", sentence)
-            if m and not _is_negated(sentence, m.start()):
+            if (_project_subject(sentence[:m.start()], entity)
+                    and _implementation_target(m.group("impl"))):
+                facts.append(_make_fact(entity, "IMPLEMENTATION", "IMPLEMENTED_AS", _strip_generic_noun(m.group("impl")),
+                                         temporal_override=None, evidence_type=ev, confidence=conf,
+                                         excerpt=sentence, sentence=sentence))
                 facts.append(_make_fact(entity, "RUNTIME", "RUNS_ON", m.group("host"),
                                          temporal_override=None, evidence_type=ev, confidence=conf,
                                          excerpt=sentence, sentence=sentence))
+            else:
+                review("IMPLEMENTED_AS", m.group("impl"), sentence, "AMBIGUOUS_IMPLEMENTATION_CLAIM")
+        else:
+            m = re.search(r"(?i)\bruns\s+(?:locally\s+)?on\s+(?P<host>[^.]+?)\.?$", sentence)
+            if m and not _is_negated(sentence, m.start()):
+                if _project_subject(sentence[:m.start()], entity):
+                    facts.append(_make_fact(entity, "RUNTIME", "RUNS_ON", m.group("host"),
+                                             temporal_override=None, evidence_type=ev, confidence=conf,
+                                             excerpt=sentence, sentence=sentence))
+                else:
+                    review("RUNS_ON", m.group("host"), sentence, "AMBIGUOUS_PROJECT_SUBJECT")
 
         m = re.search(r"(?i)\bhosted on\s+(?P<host>[^.]+?)\.?$", sentence)
         if m and not _is_negated(sentence, m.start()):
-            facts.append(_make_fact(entity, "INFRASTRUCTURE", "HOSTED_ON", m.group("host"),
-                                     temporal_override=None, evidence_type=ev, confidence=conf,
-                                     excerpt=sentence, sentence=sentence))
+            prefix = re.sub(r"(?i)\s+(?:is|was)(?:\s+currently)?\s*$", " ", sentence[:m.start()])
+            if _project_subject(prefix, entity):
+                facts.append(_make_fact(entity, "INFRASTRUCTURE", "HOSTED_ON", m.group("host"),
+                                         temporal_override=None, evidence_type=ev, confidence=conf,
+                                         excerpt=sentence, sentence=sentence))
+            else:
+                review("HOSTED_ON", m.group("host"), sentence, "AMBIGUOUS_PROJECT_SUBJECT")
 
         m = re.search(r"(?i)\bdepends on\s+(?P<dep>[^.]+?)\.?$", sentence)
         if m:
-            facts.append(_make_fact(entity, "DEPENDENCY", "DEPENDS_ON", m.group("dep"),
-                                     temporal_override=None, evidence_type=ev, confidence=conf,
-                                     excerpt=sentence, sentence=sentence))
+            if _project_subject(sentence[:m.start()], entity) and not _is_negated(sentence, m.start()):
+                facts.append(_make_fact(entity, "DEPENDENCY", "DEPENDS_ON", m.group("dep"),
+                                         temporal_override=None, evidence_type=ev, confidence=conf,
+                                         excerpt=sentence, sentence=sentence))
+            else:
+                review("DEPENDS_ON", m.group("dep"), sentence, "AMBIGUOUS_PROJECT_SUBJECT")
 
         m = re.search(r"(?i)^(?P<obj>[\w.\-]+)\s+was selected(?:\s+instead of\s+(?P<alt>[\w.\-]+))?", sentence)
         if m:
@@ -511,14 +557,24 @@ def extract_knowledge(
     """
     known_fingerprints = known_fingerprints or set()
     safe_content = redact_for_extraction(content) if content else ""
+    reviews: list[dict] = []
 
     if category in ("documentation", "project_specification"):
-        raw_facts = _extract_from_prose(entity, safe_content, category)
+        raw_facts = _extract_from_prose(entity, safe_content, category, reviews)
     elif category == "source_code":
         raw_facts = _extract_from_code(entity, safe_content, rel_path)
     elif category == "configuration":
         raw_facts = _extract_from_config(entity, safe_content, rel_path)
     else:
+        raw_facts = []
+
+    if is_historical_path(rel_path):
+        # Archived conversations mix user statements, suggestions, and
+        # generated text. File ownership cannot establish who made a claim.
+        for fact in raw_facts:
+            reviews.append({"entity": entity, "predicate": fact.predicate,
+                            "object": fact.object[:200], "source_excerpt": fact.source_excerpt,
+                            "reason": "UNVERIFIED_TRANSCRIPT_AUTHORSHIP"})
         raw_facts = []
 
     kept: list[Fact] = []
@@ -539,6 +595,11 @@ def extract_knowledge(
     if conflicts:
         status = "NEEDS_REVIEW"
         escalation = build_escalation_packet(entity, conflicts[0], [rel_path])
+    elif reviews:
+        status = "NEEDS_REVIEW"
+        escalation = {"status": "NEEDS_REVIEW", "reason": "AMBIGUOUS_EXTRACTION",
+                      "entity": entity, "sources": [rel_path], "candidates": reviews,
+                      "question": "Which claims explicitly describe this project?"}
 
     relationships = [
         {"subject": f.subject, "predicate": f.predicate, "object": f.object,
@@ -555,6 +616,7 @@ def extract_knowledge(
         relationships=relationships,
         conflicts=[asdict(c) for c in conflicts],
         unknowns=unknowns,
+        review_candidates=reviews,
         confidence=_overall_confidence(kept),
         status=status,
         escalation=escalation,
