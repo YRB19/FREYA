@@ -643,6 +643,15 @@ class FreyaStateStore:
             cur.execute("UPDATE relationships SET status='SUPERSEDED' WHERE fingerprint=?", (fingerprint,))
         self.audit(None, None, "relationship_superseded", {"fingerprint": fingerprint})
 
+    def mark_relationship_for_review(self, fingerprint: str, source_path: str, extractor_version: int) -> None:
+        """Withdraw active status without erasing the original evidence."""
+        with self._cursor() as cur:
+            cur.execute("UPDATE relationships SET status='NEEDS_REVIEW' WHERE fingerprint=? AND status='ACTIVE'",
+                        (fingerprint,))
+        self.audit(source_path, None, "relationship_evidence_requires_review",
+                   {"fingerprint": fingerprint, "previous_status": "ACTIVE", "extractor_version": extractor_version,
+                    "reason": "all recorded sources re-extracted; previous relationship no longer supported"})
+
     def record_relationship_conflict(self, packet: dict) -> None:
         """Persists a relationship_engine.build_relationship_conflict_packet()
         dict. Never auto-resolved by this method -- opening a conflict is
@@ -705,6 +714,26 @@ class FreyaStateStore:
         with self._cursor() as cur:
             row = cur.execute("SELECT plan_id FROM proposals WHERE fingerprint = ?", (fingerprint,)).fetchone()
         return row["plan_id"] if row else None
+
+    def plan_uses_outdated_extraction(self, plan_id: Optional[str]) -> bool:
+        """Compare persisted plan inputs with the source's reviewed rule version.
+
+        Legacy plans predate the metadata and used extractor version 1.
+        Keep them as history, but prevent executing their removed claims
+        after their source has been re-extracted with newer rules.
+        """
+        with self._cursor() as cur:
+            row = cur.execute(
+                "SELECT p.plan_json, f.extraction_version FROM plans p "
+                "JOIN files f ON f.path=p.source_file WHERE p.plan_id=?", (plan_id,),
+            ).fetchone()
+        if not row or row["extraction_version"] is None:
+            return False
+        try:
+            version = json.loads(row["plan_json"]).get("input_snapshot", {}).get("extractor_version", 1)
+            return type(version) is not int or version < row["extraction_version"]
+        except (ValueError, TypeError, AttributeError):
+            return True
 
     def record_proposals(self, proposals: list[dict], plan_id: Optional[str] = None) -> None:
         """Upsert-by-fingerprint. Re-planning identical inputs increments

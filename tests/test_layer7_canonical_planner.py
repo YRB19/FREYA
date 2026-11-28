@@ -276,7 +276,7 @@ def test_no_llm_dependency():
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
     assert imported.issubset({"__future__", "hashlib", "re", "time", "dataclasses", "typing",
-                               "classifier", "entity_resolver", "freya"}), \
+                               "classifier", "entity_resolver", "knowledge_extractor", "freya"}), \
         f"unexpected import in canonical_planner.py: {imported}"
     print("PASS: canonical planner has zero LLM/network dependency")
 

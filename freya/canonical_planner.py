@@ -31,6 +31,7 @@ from typing import Callable, Optional
 
 from .classifier import redact_for_extraction
 from .entity_resolver import canonical_path_for_entity
+from .knowledge_extractor import EXTRACTOR_VERSION
 
 CHANGE_TYPES = {
     "CREATE", "UPDATE", "APPEND", "REPLACE_SECTION", "ADD_RELATIONSHIP",
@@ -328,6 +329,8 @@ def plan_relationship(
     temporal = rel_record["temporal_status"]
     confidence = rel_record["confidence"]
     status = rel_record["status"]
+    if status == "SUPERSEDED":
+        temporal = "SUPERSEDED"
     source_files = rel_record.get("source_files") or []
     source_file = source_files[-1] if source_files else "unknown"
     evidence = rel_record.get("evidence") or []
@@ -349,6 +352,10 @@ def plan_relationship(
             risk=risk, requires_escalation=requires_escalation, fingerprint=fp,
             escalation_packet=escalation_packet,
         )
+
+    if status not in {"ACTIVE", "SUPERSEDED"}:
+        return _mk("ESCALATE", reason="RELATIONSHIP_REQUIRES_REVIEW", risk="MEDIUM",
+                    requires_escalation=True)
 
     if canonical_path is None:
         packet = _escalation_packet(
@@ -417,6 +424,7 @@ def build_plan(
     *,
     canonical_reader: Optional[Callable[[str], Optional[str]]] = None,
     origin: Optional[str] = None,
+    review_candidates: Optional[list[dict]] = None,
 ) -> dict:
     """
     Top-level entry point: facts (Layer 5) + relationships (Layer 6,
@@ -450,6 +458,32 @@ def build_plan(
     for rel in relationships:
         proposals.append(plan_relationship(rel, canonical_reader=reader))
 
+    review_groups: dict[str, dict[tuple, dict]] = {}
+    for candidate in review_candidates or []:
+        key = tuple(candidate[k] for k in ("reason", "predicate", "object", "source_excerpt"))
+        review_groups.setdefault(candidate["entity"], {})[key] = candidate
+    for entity, group in review_groups.items():
+        candidates = [{k: _redact(v) for k, v in c.items()} for c in group.values()]
+        path = canonical_path_for_entity(entity)
+        packet = _escalation_packet(
+            "Which statements explicitly describe the project, and who made them?", entity,
+            None, None, None, "Ambiguous extraction from " + source_file,
+            ["clarify subject and evidence", "discard incidental prose"],
+        )
+        packet["candidates"] = candidates
+        fp = _proposal_fingerprint(path or f"UNRESOLVED:{entity}", "ESCALATE", entity,
+                                    "Unknowns", source_file + "|" + repr(sorted(group)))
+        proposals.append(ChangeProposal(
+            proposal_id=fp, action="ESCALATE", entity=entity, canonical_path=path,
+            section="Unknowns", current_content=None, proposed_content="",
+            reason="AMBIGUOUS_EXTRACTION", evidence=[{"excerpt": c["source_excerpt"], "reason": c["reason"]}
+                                                     for c in candidates],
+            provenance=_build_provenance(source_file, None, "UNKNOWN", "LOW", candidates[0]["source_excerpt"]),
+            temporal_state="UNKNOWN", confidence="LOW", risk="MEDIUM", requires_escalation=True,
+            fingerprint=fp, escalation_packet=packet,
+        ))
+
+    proposals = list({p.fingerprint: p for p in proposals}.values())
     escalations = [p.to_dict() for p in proposals if p.action == "ESCALATE"]
     blocked = [p.to_dict() for p in proposals if p.action == "BLOCKED"]
     summary: dict[str, int] = {}
@@ -468,7 +502,8 @@ def build_plan(
         "generated_at": time.time(),
         "origin": normalized_origin,
         "input_snapshot": {"source_file": source_file, "fact_count": len(facts),
-                            "relationship_count": len(relationships)},
+                            "relationship_count": len(relationships), "extractor_version": EXTRACTOR_VERSION,
+                            "review_candidate_count": len(review_candidates or [])},
         "proposals": [p.to_dict() for p in proposals],
         "escalations": escalations,
         "blocked": blocked,

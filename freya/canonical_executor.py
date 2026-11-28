@@ -272,6 +272,10 @@ class CanonicalExecutor:
         if origin_block is not None:
             return fail("BLOCKED", origin_block)
 
+        persisted_plan_id = self.store.get_proposal_plan_id(fingerprint) if fingerprint else None
+        if self.store.plan_uses_outdated_extraction(persisted_plan_id):
+            return fail("STALE", "OUTDATED_EXTRACTOR_VERSION")
+
         if action in NO_WRITE_ACTIONS:
             self.store.update_transaction(tx_id, state="NOT_APPLICABLE")
             self._event(tx_id, "NOT_APPLICABLE", result=action)
