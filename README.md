@@ -1,4 +1,4 @@
-# FREYA
+# FREYA - The autonomous AI
 
 ## Extraction quality — 27 November 2026
 
