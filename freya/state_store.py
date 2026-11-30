@@ -125,6 +125,27 @@ CREATE TABLE IF NOT EXISTS plans (
 
 CREATE INDEX IF NOT EXISTS idx_plans_source_file ON plans(source_file);
 
+-- Immutable inspection packets and append-only operator decisions. A decision
+-- never edits a plan, establishes authorship, or makes a canonical write.
+CREATE TABLE IF NOT EXISTS review_packets (
+    review_id TEXT PRIMARY KEY,
+    plan_id TEXT NOT NULL,
+    context_json TEXT NOT NULL,
+    packet_json TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_review_packets_plan ON review_packets(plan_id);
+CREATE TABLE IF NOT EXISTS review_decisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    review_id TEXT NOT NULL,
+    plan_id TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK(decision IN ('ACCEPT', 'REJECT')),
+    reviewer TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_review_decisions_plan ON review_decisions(plan_id, id);
+
 -- Observations retain source-version history independently of edge identity.
 CREATE TABLE IF NOT EXISTS relationship_observations (
     fingerprint TEXT NOT NULL,
