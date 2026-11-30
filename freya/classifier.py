@@ -114,6 +114,7 @@ _SECRET_PATTERNS = [
     ("private_key_block", re.compile(r"-----BEGIN (RSA|EC|OPENSSH|PGP) PRIVATE KEY-----")),
     ("bearer_token", re.compile(r"(?i)bearer\s+[A-Za-z0-9_\-\.]{20,}")),
     ("basic_auth_url", re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/]+:[^\s@/]+@")),
+    ("provider_api_key", re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}")),
 ]
 
 
@@ -130,6 +131,8 @@ def scan_for_secrets(path: Path, max_bytes: int = 2_000_000) -> list[tuple[int, 
         for label, pattern in _SECRET_PATTERNS:
             if pattern.search(line):
                 hits.append((lineno, label))
+                # Count a credential once when formats overlap.
+                line = pattern.sub("[REDACTED]", line)
     return hits
 
 
