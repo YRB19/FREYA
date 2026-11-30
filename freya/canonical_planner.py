@@ -58,7 +58,8 @@ _FACT_TYPE_TO_SECTION = {
 }
 
 # Evidence-priority ladder, highest first — mirrors the spec's list
-# exactly. Layer 5's own evidence_type vocabulary maps onto it; FREYA's
+# with project documentation ranked alongside user statements while retaining
+# its distinct provenance label. FREYA's
 # current file-based extraction never actually produces AI_SUGGESTION or
 # AI_CLAIM (those are reserved for a hypothetical future conversation-
 # transcript extraction source that isn't built), so those branches are
@@ -69,6 +70,7 @@ _EVIDENCE_PRIORITY = {
     "IMPLEMENTED_BEHAVIOR": 6,
     "USER_ACCEPTANCE": 5,
     "USER_STATEMENT": 4,
+    "PROJECT_DOCUMENTATION": 4,
     "HISTORICAL_STATE": 3,
     "AI_CLAIM": 2,
     "AI_SUGGESTION": 1,

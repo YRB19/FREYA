@@ -184,8 +184,16 @@ def evaluate_candidate(
     """
     fp = relationship_fingerprint(candidate.source, candidate.rel_type, candidate.target)
 
+    # Confidence gates precede every mutation, including confirmation and
+    # historical supersession. Unknown confidence fails closed too.
+    if candidate.confidence not in {"MEDIUM", "HIGH"}:
+        return EvaluationResult(action="NEEDS_REVIEW", fingerprint=fp, candidate=candidate)
+
     # 1. Exact same edge already known -> confirm, never duplicate.
     if existing_exact is not None and existing_exact.get("status") == "ACTIVE":
+        if ((existing_exact["temporal_status"] in CURRENT_FLAVORS) !=
+                (candidate.temporal_status in CURRENT_FLAVORS)):
+            return EvaluationResult(action="NEEDS_REVIEW", fingerprint=fp, candidate=candidate)
         return EvaluationResult(action="CONFIRM", fingerprint=fp, candidate=candidate, existing=existing_exact)
 
     # 2. This candidate explicitly marks something historical (Layer 5's
@@ -208,7 +216,7 @@ def evaluate_candidate(
     #    record already exists for the same (source, rel_type) pointing at
     #    a DIFFERENT target. Two sources disagree about what's true right
     #    now — do not silently pick a winner.
-    if candidate.temporal_status in CURRENT_FLAVORS:
+    if candidate.temporal_status in CURRENT_FLAVORS and candidate.rel_type not in {"USES", "DEPENDS_ON"}:
         conflicting = [
             r for r in existing_for_source
             if r["status"] == "ACTIVE"
@@ -219,11 +227,6 @@ def evaluate_candidate(
         if conflicting:
             return EvaluationResult(action="CONFLICT", fingerprint=fp, candidate=candidate,
                                      conflicts_with=conflicting)
-
-    # 4. Low-confidence candidates never become an automatic graph edge —
-    #    per spec, LOW confidence is review-only, not canonical-track.
-    if candidate.confidence == "LOW":
-        return EvaluationResult(action="NEEDS_REVIEW", fingerprint=fp, candidate=candidate)
 
     return EvaluationResult(action="ADD", fingerprint=fp, candidate=candidate)
 

@@ -125,6 +125,18 @@ CREATE TABLE IF NOT EXISTS plans (
 
 CREATE INDEX IF NOT EXISTS idx_plans_source_file ON plans(source_file);
 
+-- Observations retain source-version history independently of edge identity.
+CREATE TABLE IF NOT EXISTS relationship_observations (
+    fingerprint TEXT NOT NULL,
+    source_path TEXT NOT NULL,
+    source_hash TEXT NOT NULL,
+    temporal_status TEXT NOT NULL,
+    extractor_version INTEGER NOT NULL,
+    observation_json TEXT NOT NULL,
+    observed_at REAL NOT NULL,
+    PRIMARY KEY (fingerprint, source_path, source_hash, temporal_status, extractor_version)
+);
+
 -- One row per distinct ChangeProposal fingerprint (== proposal_id).
 -- Upserted by fingerprint: re-planning identical inputs increments
 -- seen_count on the same row rather than duplicating -- idempotency
@@ -586,22 +598,35 @@ class FreyaStateStore:
         relationship_engine.RelationshipCandidate."""
         from .relationship_engine import relationship_fingerprint
         fp = relationship_fingerprint(candidate.source, candidate.rel_type, candidate.target)
+        if candidate.confidence not in {"MEDIUM", "HIGH"}:
+            raise ValueError("relationship evidence requires MEDIUM or HIGH confidence")
+        existing = self.get_relationship_by_fingerprint(fp)
         now = time.time()
-        source_files = list(candidate.source_files or [])
-        if source_path and source_path not in source_files:
-            source_files.append(source_path)
+        source_files = list(existing["source_files"]) if existing else []
+        for source in list(candidate.source_files or []) + ([source_path] if source_path else []):
+            if source not in source_files:
+                source_files.append(source)
+        evidence = list(existing["evidence"]) if existing else []
+        for item in candidate.evidence or []:
+            if item not in evidence:
+                evidence.append(item)
+        confidence = candidate.confidence
+        if (existing and existing["temporal_status"] == candidate.temporal_status and
+                _CONFIDENCE_RANK.get(existing["confidence"], 0) > _CONFIDENCE_RANK.get(confidence, 0)):
+            confidence = existing["confidence"]
         with self._cursor() as cur:
+            self._record_relationship_observations(cur, fp, candidate, source_path)
             cur.execute(
                 "INSERT INTO relationships (fingerprint, source_entity, rel_type, target, "
                 "temporal_status, confidence, status, evidence, source_files, confirm_count, "
-                "discovered_at, last_confirmed_at) VALUES (?,?,?,?,?,?,?,?,?,1,?,?) "
+                "discovered_at, last_confirmed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(fingerprint) DO UPDATE SET "
                 "temporal_status=excluded.temporal_status, confidence=excluded.confidence, "
                 "status=excluded.status, evidence=excluded.evidence, "
-                "source_files=excluded.source_files, last_confirmed_at=excluded.last_confirmed_at",
+                "source_files=excluded.source_files, confirm_count=excluded.confirm_count, last_confirmed_at=excluded.last_confirmed_at",
                 (fp, candidate.source, candidate.rel_type, candidate.target,
-                 candidate.temporal_status, candidate.confidence, status,
-                 json.dumps(candidate.evidence or []), json.dumps(source_files), now, now),
+                 candidate.temporal_status, confidence, status,
+                 json.dumps(evidence), json.dumps(source_files), max(1, len(source_files)), now, now),
             )
         self.audit(source_path, candidate.source, "relationship_recorded",
                    {"fingerprint": fp, "rel_type": candidate.rel_type, "target": candidate.target,
@@ -611,11 +636,16 @@ class FreyaStateStore:
     def confirm_relationship(self, fingerprint: str, candidate, source_path: Optional[str] = None) -> dict:
         """CONFIRM path: exact-fingerprint match already exists -- merge
         evidence/source_files onto it, take the stronger confidence,
-        increment confirm_count. Never a new row."""
+        count distinct source identities. Never a new row."""
+        if candidate.confidence not in {"MEDIUM", "HIGH"}:
+            raise ValueError("relationship evidence requires MEDIUM or HIGH confidence")
         existing = self.get_relationship_by_fingerprint(fingerprint)
         if existing is None:
             raise KeyError(fingerprint)
-        merged_evidence = existing["evidence"] + list(candidate.evidence or [])
+        merged_evidence = list(existing["evidence"])
+        for item in candidate.evidence or []:
+            if item not in merged_evidence:
+                merged_evidence.append(item)
         merged_sources = list(existing["source_files"])
         candidate_sources = list(candidate.source_files or [])
         if source_path:
@@ -628,15 +658,28 @@ class FreyaStateStore:
             stronger_confidence = candidate.confidence
         now = time.time()
         with self._cursor() as cur:
+            self._record_relationship_observations(cur, fingerprint, candidate, source_path)
             cur.execute(
                 "UPDATE relationships SET evidence=?, source_files=?, confidence=?, "
-                "confirm_count=confirm_count+1, last_confirmed_at=? WHERE fingerprint=?",
+                "confirm_count=?, last_confirmed_at=? WHERE fingerprint=?",
                 (json.dumps(merged_evidence), json.dumps(merged_sources), stronger_confidence,
-                 now, fingerprint),
+                 max(1, len(merged_sources)), now, fingerprint),
             )
         self.audit(source_path, existing["source_entity"], "relationship_confirmed",
                    {"fingerprint": fingerprint})
         return self.get_relationship_by_fingerprint(fingerprint)
+
+    def _record_relationship_observations(self, cur, fingerprint, candidate, source_path):
+        from .knowledge_extractor import EXTRACTOR_VERSION
+        sources = list(dict.fromkeys(list(candidate.source_files or []) + ([source_path] if source_path else [])))
+        observation = json.dumps({"evidence": candidate.evidence, "confidence": candidate.confidence,
+                                  "temporal_status": candidate.temporal_status}, sort_keys=True)
+        for source in sources:
+            row = cur.execute("SELECT content_hash FROM files WHERE path=?", (source,)).fetchone()
+            source_hash = row["content_hash"] if row and row["content_hash"] else hashlib.sha256(observation.encode()).hexdigest()
+            cur.execute("INSERT OR IGNORE INTO relationship_observations VALUES (?,?,?,?,?,?,?)",
+                        (fingerprint, source, source_hash, candidate.temporal_status,
+                         EXTRACTOR_VERSION, observation, time.time()))
 
     def mark_relationship_superseded(self, fingerprint: str) -> None:
         with self._cursor() as cur:

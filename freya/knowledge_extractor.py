@@ -42,7 +42,7 @@ from typing import Callable, Optional
 
 from .classifier import is_historical_path, redact_for_extraction
 
-EXTRACTOR_VERSION = 2
+EXTRACTOR_VERSION = 3
 
 FACT_TYPES = {
     "PURPOSE", "ARCHITECTURE", "IMPLEMENTATION", "RUNTIME", "DEPENDENCY",
@@ -56,6 +56,7 @@ TEMPORAL_STATUSES = {
 }
 
 EVIDENCE_TYPES = {
+    "PROJECT_DOCUMENTATION",
     "USER_STATEMENT", "AI_SUGGESTION", "AI_CLAIM", "USER_ACCEPTANCE",
     "IMPLEMENTED_BEHAVIOR", "OBSERVED_CURRENT_STATE", "HISTORICAL_STATE",
 }
@@ -243,7 +244,7 @@ def _implementation_target(text: str) -> bool:
 
 def _extract_from_prose(entity: str, content: str, category: str, reviews: list) -> list[Fact]:
     facts: list[Fact] = []
-    ev = "USER_STATEMENT"
+    ev = "PROJECT_DOCUMENTATION"
     conf = "MEDIUM"
 
     def review(predicate, obj, sentence, reason):
@@ -540,6 +541,61 @@ def build_escalation_packet(entity: str, conflict: Conflict, sources: list[str])
 # Public entry point
 # ---------------------------------------------------------------------
 
+def _authorship_review_reason(rel_path: str, content: str) -> Optional[str]:
+    parts = rel_path.replace("\\", "/").casefold().split("/")
+    if is_historical_path(rel_path) or any(part in {"chatgpt data", "claude data"} for part in parts):
+        return "UNVERIFIED_TRANSCRIPT_AUTHORSHIP"
+    # Frontmatter describes source authority; an acceptance claim inside
+    # that same document is not an independent review decision.
+    header = re.match(r"\A---\r?\n(.*?)\r?\n---(?:\r?\n|$)", content, re.S)
+    if header:
+        for key, value in re.findall(r"(?m)^([\w_]+):\s*([^\n]*)$", header[1]):
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip().strip("\"'").casefold()
+            if (key.casefold() == "author_role" and value in {"assistant", "ai", "model"}) or (
+                key.casefold() == "source_type" and value in {
+                    "ai_review", "ai_generated", "ai_proposal", "assistant", "user_statement_and_ai_proposal",
+                }
+            ):
+                return "UNVERIFIED_AI_AUTHORSHIP"
+            if key.casefold() == "author_role" and value not in {"user", "human", "owner", "developer"}:
+                return "UNVERIFIED_SOURCE_AUTHORITY"
+            if key.casefold() == "source_type" and value not in {
+                "documentation", "project_documentation", "project_specification", "source_code",
+                "configuration", "user_statement",
+            }:
+                return "UNVERIFIED_SOURCE_AUTHORITY"
+    return None
+
+
+def _prose_and_examples(content: str) -> tuple[str, str]:
+    """Quoted claims and fenced examples do not establish implementation."""
+    prose, examples = [], []
+    fence = None
+    quote = False
+    content = re.sub(r"\A---\r?\n.*?\r?\n---(?:\r?\n|$)", "", content, count=1, flags=re.S)
+    for line in content.splitlines():
+        raw = line.lstrip()
+        if fence:
+            examples.append(line)
+            if re.fullmatch(re.escape(fence[0]) + "{" + str(fence[1]) + r",}[ \t]*", raw):
+                fence = None
+        else:
+            opening = re.match(r"^(`{3,}|~{3,})(.*)$", raw)
+            if opening and not (opening[1][0] == "`" and "`" in opening[2]):
+                fence = (opening[1][0], len(opening[1]))
+                examples.append(line)
+            elif raw.startswith(">") or (quote and raw):
+                quote = True
+                examples.append(line)
+            elif line.startswith(("    ", "\t")):
+                examples.append(line)
+            else:
+                if not raw:
+                    quote = False
+                prose.append(line)
+    return "\n".join(prose), "\n".join(examples)
+
+
 def extract_knowledge(
     entity: str,
     rel_path: str,
@@ -560,7 +616,15 @@ def extract_knowledge(
     reviews: list[dict] = []
 
     if category in ("documentation", "project_specification"):
-        raw_facts = _extract_from_prose(entity, safe_content, category, reviews)
+        prose, examples = _prose_and_examples(safe_content)
+        raw_facts = _extract_from_prose(entity, prose, category, reviews)
+        example_reviews = []
+        for fact in _extract_from_prose(entity, examples, category, example_reviews):
+            reviews.append({"entity": entity, "predicate": fact.predicate, "object": fact.object[:200],
+                            "source_excerpt": fact.source_excerpt, "reason": "QUOTED_OR_CODE_EXAMPLE"})
+        for review in example_reviews:
+            review["reason"] = "QUOTED_OR_CODE_EXAMPLE"
+            reviews.append(review)
     elif category == "source_code":
         raw_facts = _extract_from_code(entity, safe_content, rel_path)
     elif category == "configuration":
@@ -568,13 +632,17 @@ def extract_knowledge(
     else:
         raw_facts = []
 
-    if is_historical_path(rel_path):
+    authority_reason = _authorship_review_reason(rel_path, safe_content)
+    if authority_reason:
         # Archived conversations mix user statements, suggestions, and
         # generated text. File ownership cannot establish who made a claim.
         for fact in raw_facts:
             reviews.append({"entity": entity, "predicate": fact.predicate,
                             "object": fact.object[:200], "source_excerpt": fact.source_excerpt,
-                            "reason": "UNVERIFIED_TRANSCRIPT_AUTHORSHIP"})
+                            "reason": authority_reason})
+        for review in reviews:
+            review["source_authority"] = "UNVERIFIED"
+            review["authority_reason"] = authority_reason
         raw_facts = []
 
     kept: list[Fact] = []
