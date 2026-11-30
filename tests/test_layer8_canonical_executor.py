@@ -57,41 +57,45 @@ class FakeMcpAdapter(McpAdapter):
 
     def append_to_section(self, path, section, content):
         self.calls.append(("append", path, section))
-        existing = self.files.get(path, f"## {section}\n")
-        self.files[path] = existing.rstrip("\n") + "\n" + content + "\n"
+        lines, start, end = self._section_lines(path, section)
+        body = "".join(lines[start + 1:end]).rstrip("\r\n")
+        self.files[path] = ("".join(lines[:start + 1]) + body + ("\n" if body else "") +
+                            content.rstrip("\r\n") + "\n" + "".join(lines[end:]))
         return True
 
-    def replace_section(self, path, section, content):
-        # Realistically section-scoped, like the real Obsidian
-        # patch_vault_file(targetType: heading, operation: replace) call
-        # this stands in for: only the named "## <section>" block is
-        # swapped, everything else in the document is left exactly as
-        # it was. Deliberately does NOT reuse canonical_executor's
-        # private _split_sections -- this is a from-scratch, independent
-        # simulation of the real MCP tool's contract, not a mirror of
-        # the code under test.
-        self.calls.append(("replace", path, section))
-        existing = self.files.get(path, "")
-        heading = f"## {section}"
-        lines = existing.split("\n")
+    def _section_lines(self, path, section):
+        # Independent in-memory patch simulation; never use the production
+        # parser/verifier to manufacture the result it must validate.
+        lines = self.files.get(path, "").splitlines(keepends=True)
         start = None
+        fence = None
+        frontmatter = bool(lines and lines[0].strip() == "---")
         for i, line in enumerate(lines):
-            if line.strip() == heading:
+            raw = line.strip()
+            if frontmatter:
+                if i and raw in {"---", "..."}:
+                    frontmatter = False
+                continue
+            if fence:
+                if raw.startswith(fence) and not raw[len(fence):].strip(fence[0]):
+                    fence = None
+                continue
+            if raw.startswith(("```", "~~~")):
+                fence = raw[:3]
+                continue
+            if start is not None and (raw.startswith("## ") or raw.startswith("# ")):
+                return lines, start, i
+            if raw == f"## {section}":
                 start = i
-                break
-        new_block = heading + "\n" + content.rstrip("\n") + "\n"
         if start is None:
-            self.files[path] = (existing.rstrip("\n") + "\n\n" if existing else "") + new_block
-            return True
-        end = len(lines)
-        for j in range(start + 1, len(lines)):
-            if lines[j].startswith("## "):
-                end = j
-                break
-        before = "\n".join(lines[:start])
-        after = "\n".join(lines[end:])
-        rebuilt = (before + "\n" if before else "") + new_block + (after if after else "")
-        self.files[path] = rebuilt
+            raise ValueError("heading not found")
+        return lines, start, len(lines)
+
+    def replace_section(self, path, section, content):
+        self.calls.append(("replace", path, section))
+        lines, start, end = self._section_lines(path, section)
+        self.files[path] = ("".join(lines[:start + 1]) + content.rstrip("\r\n") + "\n" +
+                            "".join(lines[end:]))
         return True
 
     def overwrite(self, path, content):

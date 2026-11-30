@@ -35,6 +35,7 @@ from typing import Optional
 
 from .classifier import redact_for_extraction
 from .state_store import FreyaStateStore
+from .markdown_sections import SectionError, section_parts
 
 MODE_PLAN_ONLY = "PLAN_ONLY"
 MODE_DRY_RUN = "DRY_RUN"
@@ -92,30 +93,6 @@ def _sha256(text: Optional[str]) -> Optional[str]:
     if text is None:
         return None
     return hashlib.sha256(text.encode()).hexdigest()
-
-
-_SECTION_HEADING_RE = re.compile(r"(?m)^(## .+)$")
-
-
-def _split_sections(text: str) -> dict:
-    """Split a canonical note into {heading_name: block_text} on level-2
-    '## ' headings, matching the granularity the real Obsidian
-    patch_vault_file tool operates at (targetType: heading). The
-    preamble before the first such heading (title, status callout,
-    frontmatter) is stored under the key None. Used only to verify that
-    a section-scoped write left every OTHER section byte-for-byte
-    unchanged -- this does not attempt full markdown parsing beyond
-    that one boundary, on purpose."""
-    parts = _SECTION_HEADING_RE.split(text)
-    sections = {None: parts[0]}
-    i = 1
-    while i < len(parts):
-        heading_line = parts[i]
-        body = parts[i + 1] if i + 1 < len(parts) else ""
-        name = heading_line[3:].strip()
-        sections[name] = heading_line + body
-        i += 2
-    return sections
 
 
 def load_real_enforcer():
@@ -253,7 +230,8 @@ class CanonicalExecutor:
         status (BLOCKED/STALE/ESCALATE/VALIDATION_FAILED/...), per spec."""
         return self._execute_proposal(proposal, mode, _plan, satisfied_dependencies=set())
 
-    def _execute_proposal(self, proposal, mode, plan_context, satisfied_dependencies, validated_plan=None):
+    def _execute_proposal(self, proposal, mode, plan_context, satisfied_dependencies, validated_plan=None,
+                          batch_target=None):
         if mode not in VALID_MODES:
             return {"status": "VALIDATION_FAILED", "transaction_id": None,
                     "proposal_id": proposal.get("proposal_id") if isinstance(proposal, dict) else None,
@@ -360,11 +338,13 @@ class CanonicalExecutor:
             return fail("BLOCKED", f"path {canonical_path} is locked by another in-flight transaction")
 
         try:
-            return self._execute_locked(tx_id, proposal, mode, enf, entity_scope, derived_scope, canonical_path, action, fingerprint)
+            return self._execute_locked(tx_id, proposal, mode, enf, entity_scope, derived_scope,
+                                        canonical_path, action, fingerprint, batch_target)
         finally:
             self.store.release_path_lock(canonical_path, tx_id)
 
-    def _execute_locked(self, tx_id, proposal, mode, enf, entity_scope, derived_scope, canonical_path, action, fingerprint):
+    def _execute_locked(self, tx_id, proposal, mode, enf, entity_scope, derived_scope, canonical_path,
+                        action, fingerprint, batch_target=None):
         def fail(status, reason):
             self.store.update_transaction(tx_id, state=status, error=reason)
             self._event(tx_id, status, result=reason)
@@ -379,10 +359,12 @@ class CanonicalExecutor:
 
         try:
             current_text = self.mcp.read(canonical_path)
+            if current_text is not None and not isinstance(current_text, str):
+                raise ExecutorError("invalid canonical read result")
         except Exception as e:
             return fail("BLOCKED", f"canonical read failed: {e}")
 
-        planned_snapshot = proposal.get("current_content")
+        planned_snapshot = batch_target["expected"] if batch_target is not None else proposal.get("current_content")
         if action == "CREATE":
             # CREATE is only ever planned against an absent target -- Layer 7
             # never supplies a current_content snapshot for it (there is
@@ -404,6 +386,17 @@ class CanonicalExecutor:
                 return {"status": "STALE", "transaction_id": tx_id,
                          "reason": "canonical file changed since this proposal was planned -- not applied, needs replanning",
                          "proposal_id": proposal.get("proposal_id")}
+            try:
+                section_parts(current_text, proposal.get("section"))
+            except SectionError as e:
+                return fail("VALIDATION_FAILED", str(e))
+
+        if batch_target is not None and batch_target.get("previous_transaction_id"):
+            self._event(tx_id, "BATCH_SNAPSHOT_VALIDATED", detail={
+                "previous_transaction_id": batch_target["previous_transaction_id"],
+                "original_snapshot_hash": _sha256(proposal.get("current_content")),
+                "expected_snapshot_hash": _sha256(planned_snapshot),
+            })
 
         pre_hash = _sha256(current_text)
         self.store.update_transaction(tx_id, state="PATH_VALIDATED", pre_hash=pre_hash)
@@ -447,6 +440,17 @@ class CanonicalExecutor:
 
         if mode != MODE_APPLY:
             return fail("BLOCKED", "only APPLY may mutate canonical state")
+
+        # Recovery preparation can take time. Refuse an edit observed in
+        # that window; the MCP heading API has no atomic compare-and-swap.
+        try:
+            latest = self.mcp.read(canonical_path)
+            if latest is not None and not isinstance(latest, str):
+                raise ExecutorError("invalid canonical read result")
+            if _sha256(latest) != pre_hash:
+                return fail("STALE", "canonical target changed during recovery preparation")
+        except Exception as e:
+            return fail("BLOCKED", f"pre-write canonical read failed: {e}")
 
         enf.update_transaction_state(tx_id, "APPLYING")
         self.store.update_transaction(tx_id, state="APPLYING", enforcer_state="APPLYING")
@@ -500,6 +504,9 @@ class CanonicalExecutor:
         self._event(tx_id, "COMMITTED", result="read-back verified")
         enf.record_audit_event(tx_id, "CANONICAL_WRITE_COMMITTED", canonical_path, "success",
                                 extra={"action": action, "fingerprint": fingerprint})
+        if batch_target is not None:
+            batch_target["expected"] = post_text
+            batch_target["previous_transaction_id"] = tx_id
         return {"status": "COMMITTED", "transaction_id": tx_id, "reason": "applied and read-back verified",
                  "proposal_id": proposal.get("proposal_id"), "pre_hash": pre_hash, "post_hash": post_hash}
 
@@ -516,36 +523,31 @@ class CanonicalExecutor:
         raise ExecutorError(f"unsupported action for write dispatch: {action}")
 
     def _verify_write(self, action: str, proposal: dict, current_text: Optional[str], post_text: Optional[str]) -> Optional[str]:
-        if post_text is None:
+        if not isinstance(post_text, str):
             return "read-back returned no content"
-        marker = (proposal.get("proposed_content") or "").strip()
-        if marker and marker not in post_text:
-            return "expected content not found in canonical note after write"
-        # REPLACE_SECTION/UPDATE/REMOVE_RELATIONSHIP intentionally change
-        # part of the document, so requiring the ENTIRE old document to
-        # remain a contiguous substring of the new one (as below) rejects
-        # every correct mutation of this kind by construction -- it was
-        # never exercised by a real write before Phase 8.5 caught it in
-        # pre-apply inspection. For these, verify at the section level
-        # instead: every section other than the one being changed must
-        # be byte-identical. APPEND-family actions are unaffected -- the
-        # old document is a true prefix of the new one there, so the
-        # original whole-document check remains correct for them.
-        if action in ("UPDATE", "REPLACE_SECTION", "REMOVE_RELATIONSHIP"):
-            section = proposal.get("section")
-            if not section:
-                return "no section specified -- cannot verify unrelated content was preserved for a section-scoped write"
-            if current_text:
-                old_sections = _split_sections(current_text)
-                new_sections = _split_sections(post_text)
-                for name, old_block in old_sections.items():
-                    if name == section:
-                        continue
-                    if new_sections.get(name) != old_block:
-                        return f"unrelated section {name!r} was altered by the write -- unrelated content not preserved"
-        elif action != "CREATE" and current_text:
-            if current_text not in post_text:
-                return "pre-existing canonical content was altered by the write -- unrelated content not preserved"
+        marker = (proposal.get("proposed_content") or "").strip("\r\n")
+        if action == "CREATE":
+            if marker and marker not in post_text:
+                return "expected content not found in canonical note after write"
+        else:
+            try:
+                old = section_parts(current_text or "", proposal.get("section"))
+                new = section_parts(post_text, proposal.get("section"))
+            except SectionError as e:
+                return str(e)
+            if old.prefix != new.prefix or old.suffix != new.suffix:
+                return "unrelated content or target heading was altered by the write"
+            if action in ("UPDATE", "REPLACE_SECTION", "REMOVE_RELATIONSHIP"):
+                if new.body.strip("\r\n") != marker:
+                    return "target section does not match the proposed replacement"
+            else:
+                original = old.body.rstrip("\r\n")
+                if not new.body.startswith(original):
+                    return "pre-existing target section content was altered"
+                addition = new.body[len(original):]
+                if ((original and not addition.startswith(("\n", "\r\n"))) or
+                        addition.strip("\r\n") != marker):
+                    return "target section does not contain the exact proposed append"
         if _contains_secret(post_text):
             return "secret-like content present in canonical note after write"
         return None
@@ -685,6 +687,20 @@ class CanonicalExecutor:
             if ({pid: _proposal_contract(p) for pid, p in supplied.items()} !=
                     {pid: _proposal_contract(p) for pid, p in proposals.items()}):
                 raise ExecutorError("plan proposals do not match the persisted plan record")
+            batch_targets = {}
+            for proposal in proposals.values():
+                if proposal["action"] not in WRITE_ACTIONS:
+                    continue
+                path = proposal["canonical_path"]
+                snapshot = proposal.get("current_content")
+                if path in batch_targets:
+                    target = batch_targets[path]
+                    if (proposal["action"] == "CREATE" or target["create"] or
+                            snapshot != target["baseline"]):
+                        raise ExecutorError("same-note proposals must share one existing-note snapshot; replan mixed CREATE or snapshots")
+                else:
+                    batch_targets[path] = {"baseline": snapshot, "expected": snapshot,
+                                           "create": proposal["action"] == "CREATE"}
         except ExecutorError as e:
             return rejected("VALIDATION_FAILED", str(e))
 
@@ -692,8 +708,15 @@ class CanonicalExecutor:
         results = []
         blocked_ids: set = set()
         satisfied_ids: set = set()
+        failed_paths: set = set()
         for pid in order:
             proposal = proposals[pid]
+            path = proposal["canonical_path"]
+            if proposal["action"] in WRITE_ACTIONS and path in failed_paths:
+                results.append({"status": "SKIPPED_TARGET_FAILED", "proposal_id": pid,
+                                "reason": "an earlier change to the same target did not succeed"})
+                blocked_ids.add(pid)
+                continue
             depends_on = proposal.get("depends_on", [])
             if any(d in blocked_ids for d in depends_on):
                 results.append({"status": "SKIPPED_DEPENDENCY_FAILED", "proposal_id": pid,
@@ -701,7 +724,8 @@ class CanonicalExecutor:
                 blocked_ids.add(pid)
                 continue
             result = self._execute_proposal(proposal, mode, persisted, satisfied_ids,
-                                            validated_plan=(persisted, proposals))
+                                            validated_plan=(persisted, proposals),
+                                            batch_target=batch_targets.get(path) if mode == MODE_APPLY else None)
             results.append(result)
             succeeded = result["status"] in ("COMMITTED", "DRY_RUN_VALIDATED", "ALREADY_APPLIED", "PLAN_ONLY")
             succeeded |= result["status"] == "NOT_APPLICABLE" and proposal["action"] == "NO_CHANGE"
@@ -709,6 +733,8 @@ class CanonicalExecutor:
                 satisfied_ids.add(pid)
             else:
                 blocked_ids.add(pid)
+                if proposal["action"] in WRITE_ACTIONS:
+                    failed_paths.add(path)
         return results
 
     @staticmethod
