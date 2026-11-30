@@ -66,8 +66,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"  {r['status']:<20} {r.get('action', ''):<18} {r.get('canonical_path', '')}"
               f"  reason={r.get('reason', '')}")
 
-    failure_statuses = {"VALIDATION_FAILED", "BLOCKED", "STALE", "WRITE_FAILED", "VERIFICATION_FAILED", "ROLLBACK_FAILED"}
-    had_failure = any(r["status"] in failure_statuses for r in summary["results"])
+    success_statuses = {"COMMITTED", "DRY_RUN_VALIDATED", "ALREADY_APPLIED", "NOT_APPLICABLE", "PLAN_ONLY"}
+    had_failure = any(r["status"] not in success_statuses for r in summary["results"])
     return 1 if had_failure else 0
 
 
