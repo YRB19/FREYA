@@ -3,6 +3,28 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+## Evidence correctness — 30 November 2026
+
+The confirmed R1–R8 audit repairs are complete. Extractor version 3 requires
+MEDIUM/HIGH confidence before graph changes, counts distinct recorded source
+identities instead of repeated reads, and retains source-version observations.
+Multiple supported dependencies coexist. ChatGPT/Claude exports, AI-marked or
+unknown-authority documents, quotes and code examples require review; project
+prose uses PROJECT_DOCUMENTATION provenance. Bare provider credentials are
+redacted before extraction and review packets.
+
+Validation: **437 pytest tests and all eight standalone suites pass**. A copied
+database trial reprocessed 171 sources, produced 74 grouped reviews and one
+NO_CHANGE, rejected 194 historical production plans as STALE, and blocked 12
+nonproduction/unknown-origin plans before execution access. Production state,
+canonical notes and recovery artifacts were unchanged during validation.
+Evidence: `~/freya_backups/evidence_correctness_20261130/trial.json`.
+
+FREYA remains **PLAN_ONLY**. Review decisions, project onboarding, structured
+speaker-aware chat ingestion and the agent controller remain in the roadmap.
+The planned model provider is Claude through the Anthropic API, with credentials
+loaded from local secret configuration rather than source or review packets.
+
 ## Canonical correctness — 30 November 2026
 
 Section edits now verify the target body while preserving the heading and all
@@ -26,7 +48,7 @@ Validation: **403 pytest tests and all eight standalone suites pass**. A copied
 live-plan trial made no external calls; production canonical notes, plans,
 transaction history, locks and recovery files were unchanged across validation.
 Evidence: `~/freya_backups/canonical_correctness_20261130/validation.json`.
-R6–R7 evidence correctness repairs remain next. The MCP API lacks atomic
+R6–R7 are completed in the evidence batch above. The MCP API lacks atomic
 compare-and-swap, so canonical APPLY still needs coordinated writer ownership.
 FREYA remains **PLAN_ONLY**.
 
@@ -42,7 +64,7 @@ The full dependency graph is validated before execution. Missing references,
 cycles and duplicate IDs/fingerprints are rejected; ESCALATE and BLOCKED
 prerequisites skip their descendants. Ordering uses an iterative linear-time
 traversal. CLI failure reporting now includes dependency, rollback and recovery
-outcomes. Section batching and evidence-authority repairs remain in the roadmap.
+outcomes. The later batches above complete section batching and evidence-authority repairs.
 
 Validation: **340 pytest tests and all eight standalone legacy suites pass**.
 PLAN_ONLY execution against a live database copy made no external calls.
