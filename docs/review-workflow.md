@@ -27,6 +27,8 @@ supports pagination and project filtering, and labels decision freshness as
 NOT_CHECKED. Empty plans are omitted unless `--include-empty` is given, and
 `--undecided` shows plans with no recorded decision. These filters do not infer
 whether an older decision is still valid. Use `status` for a live revalidation.
+The runner uses the selected vault's MCP configuration for both inspection and
+execution. Nonexecuting runner modes do not initialize MCP or read credentials.
 
 `show` includes each affected project, source identity and excerpt, reason,
 evidence, confidence/risk, dependencies, unresolved candidates and an intended
@@ -82,12 +84,14 @@ The daemon never invokes the runner or automatically accepts/rejects anything.
 
 ## Validation — 30 November 2026
 
-All **469 pytest tests** and eight standalone legacy suites pass. The 32 new
+All **474 pytest tests** and eight standalone legacy suites pass. The 37 new
 cases cover decision persistence and revocation, source/plan/canonical/graph
 invalidation, absent versus unavailable reads, supporting sources, path and
 vault boundaries, batch previews, redaction, queue filtering and CLI behavior.
 An accepted plan completed a canonical write through the real enforcer with
-temporary state, a fake canonical adapter and confined recovery artifacts.
+temporary state, a fake canonical adapter and confined recovery artifacts. A
+second integration case starts with a real pipeline document and verifies its
+extraction, generated relationship plan, review and verified isolated write.
 
 A copied production database exercised inspection and rejection/revocation for
 all **179 latest plans**, including empty plans. All were blocked from acceptance

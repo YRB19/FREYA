@@ -13,7 +13,7 @@ review. Decisions never write canonical notes or promote unresolved claims.
 The daemon remains PLAN_ONLY. Candidate-level clarification, project onboarding,
 speaker-aware chat ingestion and the Claude-backed controller remain ahead.
 
-Validation: **469 pytest tests and all eight standalone suites pass**. Review
+Validation: **474 pytest tests and all eight standalone suites pass**. Review
 commands exercised all 179 latest plans in a copied database; production plans,
 graph/transaction history, canonical notes and recovery artifacts were preserved.
 

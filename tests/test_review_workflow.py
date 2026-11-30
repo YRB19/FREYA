@@ -12,6 +12,8 @@ from freya.relationship_engine import RelationshipCandidate
 from test_layer8_canonical_executor import TEST_PATH, make_proposal, FakeMcpAdapter
 from enforcer_support import load_real_enforcer
 from freya.canonical_executor import CanonicalExecutor
+from freya import pipeline
+from freya.entity_resolver import canonical_path_for_entity
 
 
 SOURCE = "UsageOS/README.md"
@@ -290,3 +292,54 @@ def test_copied_review_cannot_authorize_a_different_vault(setup, tmp_path):
     other.parent.mkdir(parents=True); other.write_bytes(source.read_bytes())
     copied = ReviewService(store, other.parents[1], mcp.read)
     assert copied.inspect(rid)["status"] == "STALE"
+
+
+@pytest.mark.parametrize("mode", ["DRY_RUN", "APPLY"])
+def test_runner_execution_adapter_honors_the_reviewed_vault_configuration(setup, monkeypatch, mode):
+    service, store, mcp, plan, source = setup
+    rid = accept(service, plan) if mode == "APPLY" else None
+    roots = []
+    def adapter(**kwargs):
+        roots.append(kwargs["vault_root"])
+        return mcp
+    class Executor:
+        def __init__(self, supplied_store, **kwargs):
+            assert supplied_store is store and kwargs["mcp_adapter"] is mcp
+        def execute_plan(self, supplied_plan, **kwargs):
+            assert supplied_plan == plan
+            return [{"status": "DRY_RUN_VALIDATED"}]
+    monkeypatch.setattr(phase8_runner, "ObsidianMCPAdapter", adapter)
+    monkeypatch.setattr(phase8_runner, "CanonicalExecutor", Executor)
+    root = str(source.parents[1])
+    result = phase8_runner.run_plan(plan["plan_id"], mode, store=store,
+        review_id=rid, review_service=service, vault_root=root)
+    assert not result.get("error") and roots == [root] and mcp.calls == []
+
+
+@pytest.mark.parametrize("mode", ["PLAN_ONLY", "INVALID"])
+def test_nonexecuting_runner_modes_never_initialize_mcp(setup, monkeypatch, mode):
+    service, store, mcp, plan, source = setup
+    def forbidden(**kwargs): raise AssertionError("must not initialize MCP or read credentials")
+    monkeypatch.setattr(phase8_runner, "ObsidianMCPAdapter", forbidden)
+    result = phase8_runner.run_plan(plan["plan_id"], mode, store=store, vault_root=str(source.parents[1]))
+    assert result["by_status"] == {"PLAN_ONLY" if mode == "PLAN_ONLY" else "VALIDATION_FAILED": 1}
+    assert mcp.calls == []
+
+
+def test_real_pipeline_plan_can_be_inspected_accepted_and_applied_in_isolation(setup, monkeypatch):
+    service, store, mcp, _, source = setup
+    source.write_text("UsageOS is a FastAPI application.\n")
+    store.touch_seen(SOURCE, hash_file(source))
+    target = canonical_path_for_entity("UsageOS")
+    mcp.files[target] = "# UsageOS\n## Relationships\nExisting relationship notes.\n## History\nPast.\n"
+    monkeypatch.setattr(pipeline, "CANONICAL_READER", mcp.read)
+    pipeline.handle_file(source, SOURCE, "changed", store)
+    row = store._conn.execute("SELECT plan_id FROM plans WHERE source_file=? ORDER BY rowid DESC LIMIT 1", (SOURCE,)).fetchone()
+    plan = store.get_plan(row[0])
+    assert plan["proposals"] and all(p["action"] == "ADD_RELATIONSHIP" for p in plan["proposals"])
+    rid = accept(service, plan)
+    executor = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
+    result = phase8_runner.run_plan(plan["plan_id"], "APPLY", store=store, executor=executor,
+                                    review_id=rid, review_service=service)
+    assert result["by_status"] == {"COMMITTED": 1}
+    assert "FastAPI" in mcp.files[target] and mcp.files[target].endswith("## History\nPast.\n")

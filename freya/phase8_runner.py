@@ -60,7 +60,10 @@ def _run_saved_plan(plan_id, mode, store, executor, review_id, vault_root, revie
         except ReviewError as exc:
             return {"plan_id": plan_id, "mode": mode, "error": str(exc), "results": []}
 
-    executor = executor or CanonicalExecutor(store)
+    if executor is None:
+        root = vault_root or str(Path.home() / "Developer/Developer")
+        adapter = ObsidianMCPAdapter(vault_root=root) if mode in {MODE_DRY_RUN, MODE_APPLY} else None
+        executor = CanonicalExecutor(store, mcp_adapter=adapter)
     results = executor.execute_plan(plan, mode=mode)
 
     by_status: dict[str, int] = {}
@@ -81,7 +84,7 @@ def main(argv: Optional[list[str]] = None) -> int:
                          help="Path to the FREYA state SQLite database.")
     parser.add_argument("--review-id", help="Current accepted inspection packet required for APPLY")
     parser.add_argument("--vault-root", default=str(Path.home() / "Developer/Developer"),
-                        help="Vault containing the reviewed source files")
+                        help="Vault containing reviewed sources and the MCP credential configuration")
     args = parser.parse_args(argv)
 
     mode = MODE_APPLY if args.apply else MODE_DRY_RUN
