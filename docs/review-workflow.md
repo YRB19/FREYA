@@ -53,9 +53,11 @@ ESCALATE/BLOCKED proposals and requests with unresolved escalation cannot be
 accepted for execution. Inspect their candidates, reject with a reason, and
 clarify the source before replanning. Acceptance does not turn an assistant
 suggestion into a user decision, change a graph claim or rewrite a proposal.
-Candidate-level corrections and accepting attributable decisions from a
-structured chat are still future G1/G3 work. This batch delivers the operator
-plan-review foundation, not the complete evidence-adjudication product.
+Use [candidate clarification](candidate-clarification.md) to dismiss candidates
+or provide explicit operator statements, then derive a new plan for separate
+inspection/acceptance. Original claims are not relabeled as implementation
+evidence. General typed-fact adjudication and attributable decisions from
+structured chats remain future work.
 
 ## Execution boundary
 

@@ -3,6 +3,19 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+## Candidate clarification — 30 November 2026
+
+Use [candidate decisions](docs/candidate-clarification.md) to clarify, dismiss or
+revoke individual unresolved items and derive a new immutable plan. Explicit
+operator statements propose Decisions; they do not relabel chat claims as
+implemented facts. Changing a candidate decision invalidates old derived
+approvals. Every derived plan needs separate inspection/acceptance. Source text,
+original plans and graph history remain intact, and FREYA remains PLAN_ONLY.
+
+Validation: **507 pytest tests and eight standalone suites pass**. A database-copy
+trial exercised 810 candidates across 72 groups, including revocation and
+idempotent replanning, while preserving production state and canonical notes.
+
 ## Operator review — 30 November 2026
 
 Use the [review workflow](docs/review-workflow.md) to list latest plans, inspect
