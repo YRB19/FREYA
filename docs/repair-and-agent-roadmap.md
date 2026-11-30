@@ -14,7 +14,7 @@ Earlier repairs already cover test isolation, confirmation across distinct sourc
 
 ## Audit findings and acceptance checks
 
-The November 16 audit reproducer was rerun against the baseline in temporary state with a fake canonical adapter. The findings below define the repair scope. R1–R5 and R8 are now fixed in the checkout; R6–R7 remain open. Priorities describe repair order; the live daemon does not currently invoke the canonical executor.
+The November 16 audit reproducer was rerun against the baseline in temporary state with a fake canonical adapter. The findings below define the repair scope. R1–R8 are now fixed in the checkout. Priorities describe repair order; the live daemon does not currently invoke the canonical executor. Product and integration gaps below remain open.
 
 | ID | Priority | Defect and change | Acceptance check |
 | --- | --- | --- | --- |
@@ -43,7 +43,7 @@ These are capabilities or integration work, rather than bugs reproduced above.
 
 1. **Execution boundaries (completed 30 November): R1–R3.** Added isolated regressions, made persisted records authoritative and immutable, and validated graphs before side effects. The plan was committed before implementation.
 2. **Canonical correctness (completed 30 November): R4–R5 and R8.** Added section boundaries, verified intermediate batch snapshots, durable quarantine and restart attestation. Exercised failures and external edits in temporary notes and state.
-3. **Evidence correctness: R6–R7.** Move confidence checks before graph changes, deduplicate observations, and require conversation authorship. Reprocess a copied database and compare graph/review output before updating the live pipeline.
+3. **Evidence correctness (completed 30 November): R6–R7.** Confidence checks precede graph changes, observations are deduplicated, and unattributed conversation claims require review. Reprocessed all 171 sources in a copied database before updating the live pipeline.
 4. **Review and operational integration: G1, G4 and G5.** Complete decisions, fresh-install checks, health visibility and measured performance. Refresh the audit status and operating documentation.
 
 Each batch must pass its regressions and the existing suite, receive a diff review, and use granular commits. Use OpenCode for review/commit/push when its connection and quota work; otherwise record the blocker and verify any normal Git push directly. Never include unrelated work or production state in commits.
@@ -69,7 +69,7 @@ With focused development and working model/chat access, a useful project-assista
 - [x] Record the baseline, reproduced defects, repair order and post-repair milestones.
 - [x] Close R1–R3 and publish validation results.
 - [x] Close R4–R5 and R8.
-- [ ] Close R6–R7 and review the extraction trial.
+- [x] Close R6–R7 and review the extraction trial.
 - [ ] Complete the review and operational integration gate.
 - [ ] Demonstrate milestones 1–4 in sequence.
 
@@ -90,6 +90,15 @@ All **403 pytest tests** and eight standalone suites pass. A copied live databas
 - **R8:** Unconfirmed writes and failed rollbacks retain quarantine. A retained or lost lock does not permit another proposal to overwrite an unresolved transaction. Explicit reviewed recovery can reuse that transaction's own lock; an invalid review preserves it. A nonblocking process-scoped advisory lease prevents concurrent restores of the same transaction and releases on process exit. Restart completion requires a matching fresh canonical hash, approved matching manifest, intact confined pre-state, an uninterrupted verified enforcer lifecycle, and a second read after attestation. Only confirmed commits release their lock. Health reports expose executor outcomes, unresolved counts and verified commit timestamps; read-only reconciliation remains read-only.
 
 The MCP heading API has no atomic compare-and-swap. A fresh pre-write read detects changes during recovery preparation, but an edit after that last read can still race with a patch. Canonical APPLY therefore still requires coordinated writer ownership and an isolated integration trial. Batches interrupted after partial completion require replanning rather than silently rebasing against an unknown note; a fully committed batch remains idempotent. Historical terminal failure manifests remain preserved and quarantined when the external enforcer cannot resume them; no history is rewritten to force recovery.
+
+### Third repair batch validation
+
+All **437 pytest tests** and eight standalone legacy suites pass. Extractor version 3 reprocessed **171 sources** in a copied production database through a read-only canonical adapter. Its new plans contain **74 grouped reviews and one NO_CHANGE**; PLAN_ONLY returned 75 NOT_APPLICABLE outcomes without external execution access. All **194** historical production plans for those sources were rejected as STALE before adapter access; another **12** historical plans were blocked by their nonproduction/unknown origin. The graph retains one ACTIVE relationship and 21 NEEDS_REVIEW relationships. Production source/plan/graph/transaction/event/lock tables, canonical Markdown and recovery files remained unchanged during this trial. Evidence: [trial report](/Users/yoboxo/freya_backups/evidence_correctness_20261130/trial.json).
+
+- **R6:** MEDIUM/HIGH confidence is required before graph addition, confirmation or historical supersession, including direct store calls. Multiple USES and DEPENDS_ON targets can coexist; conflicting single-runtime claims still require review. Noncurrent claims cannot confirm current edges. Confirmation counts reflect distinct recorded source identities rather than repeated reads. A source-version observation ledger preserves content hashes, temporal state and extractor versions, while merged evidence and source history remain intact.
+- **R7:** ChatGPT and Claude export folders, including nested/case-varied paths, remain review-only even when documents declare themselves accepted. AI or unknown authority metadata also requires review. Quotes, lazy quote continuations, fenced examples and indented examples cannot establish implementation facts. Ordinary supported project prose carries PROJECT_DOCUMENTATION provenance rather than USER_STATEMENT. A bare provider-key detector redacts supported API-key formats before extraction and review packets; regression fixtures contain synthetic credentials only.
+
+These repairs do not provide the G1 acceptance workflow or G3 structured conversation ingestion. Unlabelled AI prose outside known export paths and authority metadata cannot be reliably attributed; explicit source registration and speaker-aware ingestion remain necessary. Recorded source counts are historical provenance, not a continuously audited measure of independent current support. Existing plan history is retained; extractor-version checks prevent old proposals from executing after the upgrade.
 
 ## Project references
 
