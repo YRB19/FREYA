@@ -4,6 +4,8 @@ Baseline: 30 November 2026, commit `d44f55b`.
 
 FREYA's knowledge pipeline is running, but the broader JARVIS goal still needs a project controller, durable tasks, tool execution, and a usable review workflow. Repair the execution and evidence boundaries before building autonomous behavior on them. The daemon stays in PLAN_ONLY during this work.
 
+AI provider preference, confirmed 30 November: use Claude through the Anthropic API when adding model-backed reasoning. Load credentials through local secret configuration such as `ANTHROPIC_API_KEY`; keep credentials out of source, plans, logs and review prompts. Configure the model, token/cost limits, timeouts and retries explicitly. Validate this integration independently before enabling model-directed actions.
+
 ## Current condition
 
 The baseline passes 265 pytest tests. Extractor version 2 has reprocessed 171 sources; the resulting plans contain 74 grouped reviews and one NO_CHANGE. Twenty-one earlier graph claims require review. Recovery reconciliation reports HEALTHY with zero active warnings, while preserving known historical recovery residue. These results establish the condition of the knowledge pipeline, not completion of a general agent.
@@ -12,7 +14,7 @@ Earlier repairs already cover test isolation, confirmation across distinct sourc
 
 ## Audit findings and acceptance checks
 
-The November 16 audit reproducer was rerun against the baseline in temporary state with a fake canonical adapter. The findings below define the repair scope. R1–R3 are now fixed in the checkout; R4–R8 remain open, with the CLI portion of R8 fixed. Priorities describe repair order; the live daemon does not currently invoke the canonical executor.
+The November 16 audit reproducer was rerun against the baseline in temporary state with a fake canonical adapter. The findings below define the repair scope. R1–R5 and R8 are now fixed in the checkout; R6–R7 remain open. Priorities describe repair order; the live daemon does not currently invoke the canonical executor.
 
 | ID | Priority | Defect and change | Acceptance check |
 | --- | --- | --- | --- |
@@ -40,7 +42,7 @@ These are capabilities or integration work, rather than bugs reproduced above.
 ## Repair sequence
 
 1. **Execution boundaries (completed 30 November): R1–R3.** Added isolated regressions, made persisted records authoritative and immutable, and validated graphs before side effects. The plan was committed before implementation.
-2. **Canonical correctness: R4–R5 and R8.** Use realistic section edits, specify batching semantics, and make recovery/CLI outcomes consistent. Exercise failures and external edits in temporary notes and state.
+2. **Canonical correctness (completed 30 November): R4–R5 and R8.** Added section boundaries, verified intermediate batch snapshots, durable quarantine and restart attestation. Exercised failures and external edits in temporary notes and state.
 3. **Evidence correctness: R6–R7.** Move confidence checks before graph changes, deduplicate observations, and require conversation authorship. Reprocess a copied database and compare graph/review output before updating the live pipeline.
 4. **Review and operational integration: G1, G4 and G5.** Complete decisions, fresh-install checks, health visibility and measured performance. Refresh the audit status and operating documentation.
 
@@ -66,7 +68,7 @@ With focused development and working model/chat access, a useful project-assista
 
 - [x] Record the baseline, reproduced defects, repair order and post-repair milestones.
 - [x] Close R1–R3 and publish validation results.
-- [ ] Close R4–R5 and R8.
+- [x] Close R4–R5 and R8.
 - [ ] Close R6–R7 and review the extraction trial.
 - [ ] Complete the review and operational integration gate.
 - [ ] Demonstrate milestones 1–4 in sequence.
@@ -77,7 +79,17 @@ On 30 November, all **340 pytest tests** and the eight standalone legacy suites 
 
 A copied live database contained 179 latest plans (including empty plans). Executing those in PLAN_ONLY produced eight PLAN_ONLY outcomes and 75 NOT_APPLICABLE outcomes, with no external adapter or enforcer access. The production plans, transaction/event/lock tables, canonical Markdown notes and recovery files had identical fingerprints before and after validation. Evidence: [validation report](/Users/yoboxo/freya_backups/executor_boundaries_20261130/validation.json).
 
-Saved plan IDs now identify immutable snapshots. Create a new plan ID when replanning; execute a dependent proposal through `execute_plan` so its prerequisites are checked in the same run. The single-proposal API refuses unsatisfied dependencies. PLAN_ONLY records a terminal result without accessing canonical storage; DRY_RUN retains its existing read/recovery checks and performs no canonical writes. CLI execution returns failure for unknown, dependency-failed, rolled-back and recovery-required outcomes. The broader R8 health/recovery work remains open.
+Saved plan IDs now identify immutable snapshots. Create a new plan ID when replanning; execute a dependent proposal through `execute_plan` so its prerequisites are checked in the same run. The single-proposal API refuses unsatisfied dependencies. PLAN_ONLY records a terminal result without accessing canonical storage; DRY_RUN retains its existing read/recovery checks and performs no canonical writes. CLI execution returns failure for unknown, dependency-failed, rolled-back and recovery-required outcomes. The second batch below completes the broader R8 health/recovery work.
+
+### Second repair batch validation
+
+All **403 pytest tests** and eight standalone suites pass. A copied live database again produced eight PLAN_ONLY and 75 NOT_APPLICABLE outcomes across 179 latest plans, including empty plans. Tests and the copied-plan trial preserved production plans, transaction/event/lock tables, canonical Markdown notes and recovery files. Evidence: [validation report](/Users/yoboxo/freya_backups/canonical_correctness_20261130/validation.json).
+
+- **R4:** Verification checks the exact target body and preserves the original heading, preamble and following content. The test adapter now patches the named section. Unique level-two ATX headings are supported; duplicate names at any level, missing targets and other target levels are rejected before recovery creation. Headings in fenced code or YAML frontmatter are ignored. Only newline separators at the edited body's boundaries may be normalized.
+- **R5:** Same-note edits must share an original snapshot. Each committed write advances an internal expected snapshot using its verified read-back, and its successor records the preceding transaction ID. Every write receives its own recovery point. Failed target changes skip later writes to that target; changed canonical content stops the batch. Mixed CREATE/edit batches, inconsistent snapshots and overlapping replacements require replanning. Multiple appends to one section remain supported. DRY_RUN checks the original note and does not invent intermediate content.
+- **R8:** Unconfirmed writes and failed rollbacks retain quarantine. A retained or lost lock does not permit another proposal to overwrite an unresolved transaction. Explicit reviewed recovery can reuse that transaction's own lock; an invalid review preserves it. A nonblocking process-scoped advisory lease prevents concurrent restores of the same transaction and releases on process exit. Restart completion requires a matching fresh canonical hash, approved matching manifest, intact confined pre-state, an uninterrupted verified enforcer lifecycle, and a second read after attestation. Only confirmed commits release their lock. Health reports expose executor outcomes, unresolved counts and verified commit timestamps; read-only reconciliation remains read-only.
+
+The MCP heading API has no atomic compare-and-swap. A fresh pre-write read detects changes during recovery preparation, but an edit after that last read can still race with a patch. Canonical APPLY therefore still requires coordinated writer ownership and an isolated integration trial. Batches interrupted after partial completion require replanning rather than silently rebasing against an unknown note; a fully committed batch remains idempotent. Historical terminal failure manifests remain preserved and quarantined when the external enforcer cannot resume them; no history is rewritten to force recovery.
 
 ## Project references
 

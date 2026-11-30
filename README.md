@@ -3,6 +3,33 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+## Canonical correctness — 30 November 2026
+
+Section edits now verify the target body while preserving the heading and all
+content outside it. Missing or ambiguous heading targets are rejected before
+writing. Fenced code and YAML frontmatter do not create patch targets. The test
+adapter performs realistic section edits rather than appending to the whole note.
+
+Same-note batches advance through verified intermediate snapshots, with a
+separate recovery point per write. External edits stop the batch; failed target
+changes skip later writes. Inconsistent snapshots, mixed CREATE/edit batches
+and overlapping replacements require replanning.
+
+Unconfirmed writes and failed rollbacks retain quarantine. Restart recovery
+requires approved matching recovery evidence, intact pre-state, verified
+enforcer history and fresh canonical reads before confirming a commit. It can
+finish that enforcer lifecycle without reapplying content. Explicit reviewed
+recovery can reuse its own retained lock. Health summaries now include executor
+outcomes, unresolved counts and verified commit timestamps.
+
+Validation: **403 pytest tests and all eight standalone suites pass**. A copied
+live-plan trial made no external calls; production canonical notes, plans,
+transaction history, locks and recovery files were unchanged across validation.
+Evidence: `~/freya_backups/canonical_correctness_20261130/validation.json`.
+R6–R7 evidence correctness repairs remain next. The MCP API lacks atomic
+compare-and-swap, so canonical APPLY still needs coordinated writer ownership.
+FREYA remains **PLAN_ONLY**.
+
 ## Executor boundaries — 30 November 2026
 
 PLAN_ONLY stops before external access; only explicit APPLY can reach canonical
