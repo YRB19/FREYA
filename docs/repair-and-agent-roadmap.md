@@ -10,9 +10,9 @@ The baseline passes 265 pytest tests. Extractor version 2 has reprocessed 171 so
 
 Earlier repairs already cover test isolation, confirmation across distinct source files, extraction version invalidation, ambiguous prose and Claude export review, serialized watcher processing, isolated service releases, transient launchd activation failures, and reviewed recovery of four historical disposable test transactions. Keep these regressions covered.
 
-## Remaining repairs
+## Audit findings and acceptance checks
 
-The November 16 audit reproducer was rerun against the baseline in temporary state with a fake canonical adapter. The following defects remain. Priorities describe repair order; the live daemon does not currently invoke the canonical executor.
+The November 16 audit reproducer was rerun against the baseline in temporary state with a fake canonical adapter. The findings below define the repair scope. R1–R3 are now fixed in the checkout; R4–R8 remain open, with the CLI portion of R8 fixed. Priorities describe repair order; the live daemon does not currently invoke the canonical executor.
 
 | ID | Priority | Defect and change | Acceptance check |
 | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ These are capabilities or integration work, rather than bugs reproduced above.
 
 ## Repair sequence
 
-1. **Execution boundaries (start now): R1–R3.** Add isolated regressions, make persisted records authoritative, validate graphs before side effects, and run the full suite. Commit the plan separately from the repair implementation.
+1. **Execution boundaries (completed 30 November): R1–R3.** Added isolated regressions, made persisted records authoritative and immutable, and validated graphs before side effects. The plan was committed before implementation.
 2. **Canonical correctness: R4–R5 and R8.** Use realistic section edits, specify batching semantics, and make recovery/CLI outcomes consistent. Exercise failures and external edits in temporary notes and state.
 3. **Evidence correctness: R6–R7.** Move confidence checks before graph changes, deduplicate observations, and require conversation authorship. Reprocess a copied database and compare graph/review output before updating the live pipeline.
 4. **Review and operational integration: G1, G4 and G5.** Complete decisions, fresh-install checks, health visibility and measured performance. Refresh the audit status and operating documentation.
@@ -65,11 +65,19 @@ With focused development and working model/chat access, a useful project-assista
 ## Progress record
 
 - [x] Record the baseline, reproduced defects, repair order and post-repair milestones.
-- [ ] Close R1–R3 and publish validation results.
+- [x] Close R1–R3 and publish validation results.
 - [ ] Close R4–R5 and R8.
 - [ ] Close R6–R7 and review the extraction trial.
 - [ ] Complete the review and operational integration gate.
 - [ ] Demonstrate milestones 1–4 in sequence.
+
+### First repair batch validation
+
+On 30 November, all **340 pytest tests** and the eight standalone legacy suites passed. The 75 new regression cases cover mode boundaries, complete proposal binding, immutable plan IDs, membership, malformed inputs and dependency graphs, downstream skips, CLI failures, and a 2,000-proposal graph without recursive traversal.
+
+A copied live database contained 179 latest plans (including empty plans). Executing those in PLAN_ONLY produced eight PLAN_ONLY outcomes and 75 NOT_APPLICABLE outcomes, with no external adapter or enforcer access. The production plans, transaction/event/lock tables, canonical Markdown notes and recovery files had identical fingerprints before and after validation. Evidence: [validation report](/Users/yoboxo/freya_backups/executor_boundaries_20261130/validation.json).
+
+Saved plan IDs now identify immutable snapshots. Create a new plan ID when replanning; execute a dependent proposal through `execute_plan` so its prerequisites are checked in the same run. The single-proposal API refuses unsatisfied dependencies. PLAN_ONLY records a terminal result without accessing canonical storage; DRY_RUN retains its existing read/recovery checks and performs no canonical writes. CLI execution returns failure for unknown, dependency-failed, rolled-back and recovery-required outcomes. The broader R8 health/recovery work remains open.
 
 ## Project references
 

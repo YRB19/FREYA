@@ -3,6 +3,26 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+## Executor boundaries — 30 November 2026
+
+PLAN_ONLY stops before external access; only explicit APPLY can reach canonical
+mutations. The executor resolves origin and the complete proposal from a saved,
+immutable plan. Caller changes to snapshots, sections, provenance, dependencies
+or membership cannot widen execution authority. Replanning requires a new plan
+ID, and dependent proposals must run through `execute_plan`.
+
+The full dependency graph is validated before execution. Missing references,
+cycles and duplicate IDs/fingerprints are rejected; ESCALATE and BLOCKED
+prerequisites skip their descendants. Ordering uses an iterative linear-time
+traversal. CLI failure reporting now includes dependency, rollback and recovery
+outcomes. Section batching and evidence-authority repairs remain in the roadmap.
+
+Validation: **340 pytest tests and all eight standalone legacy suites pass**.
+PLAN_ONLY execution against a live database copy made no external calls.
+Production canonical notes, saved plans, transaction history, path locks and
+recovery files were unchanged across validation. Local evidence:
+`~/freya_backups/executor_boundaries_20261130/validation.json`.
+
 ## Extraction quality — 27 November 2026
 
 Extractor version 2 requires an explicit matching project subject for prose
