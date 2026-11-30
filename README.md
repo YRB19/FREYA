@@ -3,6 +3,20 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+## Operator review — 30 November 2026
+
+Use the [review workflow](docs/review-workflow.md) to list latest plans, inspect
+redacted evidence and intended diffs, accept/reject an inspected plan and view
+decision history. Source, plan, graph or canonical changes invalidate approval;
+unavailable reads cannot authorize it. CLI APPLY requires a current accepted
+review. Decisions never write canonical notes or promote unresolved claims.
+The daemon remains PLAN_ONLY. Candidate-level clarification, project onboarding,
+speaker-aware chat ingestion and the Claude-backed controller remain ahead.
+
+Validation: **469 pytest tests and all eight standalone suites pass**. Review
+commands exercised all 179 latest plans in a copied database; production plans,
+graph/transaction history, canonical notes and recovery artifacts were preserved.
+
 ## Evidence correctness — 30 November 2026
 
 The confirmed R1–R8 audit repairs are complete. Extractor version 3 requires

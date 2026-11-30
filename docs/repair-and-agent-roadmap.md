@@ -39,6 +39,12 @@ These are capabilities or integration work, rather than bugs reproduced above.
 | G4 | Configuration and runtime dependencies need consolidation. | A fresh supported environment can install and test FREYA, locate/configure the external enforcer and MCP adapter, and report missing dependencies clearly. Document Python support and run these checks in CI. |
 | G5 | Retrieval and extraction efficiency need measured budgets. | Benchmark representative projects; track latency, cache reuse, tokens and failure rates. Reprocess changed content/rule versions, bound queues, and avoid model calls for unchanged inputs. |
 
+G1 operator foundation is implemented: [review workflow](review-workflow.md).
+Latest-plan listing, redacted inspection/diffs, append-only decisions, live
+snapshot invalidation and reviewed CLI APPLY are available. Candidate-level
+clarification and accepted structured conversation decisions remain open; G1 is
+not marked fully complete by this first slice. G2–G5 remain open.
+
 ## Repair sequence
 
 1. **Execution boundaries (completed 30 November): R1–R3.** Added isolated regressions, made persisted records authoritative and immutable, and validated graphs before side effects. The plan was committed before implementation.
