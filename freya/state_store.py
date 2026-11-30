@@ -146,6 +146,18 @@ CREATE TABLE IF NOT EXISTS review_decisions (
 );
 CREATE INDEX IF NOT EXISTS idx_review_decisions_plan ON review_decisions(plan_id, id);
 
+CREATE TABLE IF NOT EXISTS candidate_decisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    review_id TEXT NOT NULL,
+    candidate_id TEXT NOT NULL,
+    action TEXT NOT NULL CHECK(action IN ('CLARIFY','DISMISS','REVOKE')),
+    statement TEXT,
+    reviewer TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_candidate_decisions_review ON candidate_decisions(review_id,candidate_id,id);
+
 -- Observations retain source-version history independently of edge identity.
 CREATE TABLE IF NOT EXISTS relationship_observations (
     fingerprint TEXT NOT NULL,

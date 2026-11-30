@@ -177,11 +177,18 @@ class ReviewService:
             except Exception:
                 canonical[path] = {"state": "UNAVAILABLE", "hash": None}
                 issues.append("CANONICAL_READ_UNAVAILABLE:" + path)
-        return plan, {"plan_hash": _digest(plan), "latest_plan_id": latest,
+        context = {"plan_hash": _digest(plan), "latest_plan_id": latest,
                       "vault_root": str(self.root), "state_db": str(Path(self.store.db_path).resolve()),
                       "relationship_graph_hash": _digest(sorted(graph, key=lambda r: r["fingerprint"])),
                       "extractor_version": EXTRACTOR_VERSION, "sources": source_context,
                       "canonical": canonical, "issues": sorted(set(issues))}
+        if "candidate_resolution" in plan.get("input_snapshot", {}):
+            from .candidates import resolution_binding
+            binding = resolution_binding(self, plan["input_snapshot"]["candidate_resolution"])
+            context["candidate_resolution"] = binding
+            if not binding["valid"]:
+                context["issues"].append("CANDIDATE_RESOLUTION_CHANGED_OR_STALE")
+        return plan, context
 
     def _packet(self, plan, context):
         problems = list(context["issues"])
@@ -240,6 +247,7 @@ class ReviewService:
                     problems.append("UNPREVIEWABLE_WRITE:" + p["proposal_id"])
             previews.append(preview)
         return _redact({"plan_id": plan["plan_id"], "origin": plan.get("origin"),
+                        "candidate_resolution": plan.get("input_snapshot", {}).get("candidate_resolution"),
                         "projects": sorted({p["entity"] for p in ordered if p.get("entity")}),
                         "proposals": previews, "acceptance_blockers": sorted(set(problems)),
                         "effect": "Decision only; no canonical write or promotion of ambiguous claims.",
