@@ -29,6 +29,7 @@ import importlib.util
 import os
 import re
 import uuid
+from collections import deque
 from pathlib import Path
 from typing import Optional
 
@@ -138,11 +139,29 @@ def validate_proposal_schema(proposal: dict) -> Optional[str]:
     for field in REQUIRED_PROPOSAL_FIELDS:
         if field not in proposal:
             return f"missing required field: {field}"
+    for field in ("proposal_id", "action", "risk", "fingerprint"):
+        if not isinstance(proposal[field], str) or not proposal[field]:
+            return f"invalid string field: {field}"
     if proposal["action"] not in WRITE_ACTIONS | NO_WRITE_ACTIONS:
         return f"unsupported action: {proposal['action']}"
     if proposal["risk"] not in {"LOW", "MEDIUM", "HIGH"}:
         return f"invalid risk: {proposal['risk']}"
+    for field in ("entity", "canonical_path", "section", "current_content", "proposed_content"):
+        if proposal.get(field) is not None and not isinstance(proposal[field], str):
+            return f"invalid text field: {field}"
+    if proposal["action"] in WRITE_ACTIONS and not isinstance(proposal["proposed_content"], str):
+        return "write proposal requires text content"
+    if proposal["action"] in WRITE_ACTIONS - {"CREATE"} and not isinstance(proposal.get("current_content"), str):
+        return "write proposal requires a planning-time snapshot"
+    dependencies = proposal.get("depends_on", [])
+    if not isinstance(dependencies, list) or any(not isinstance(d, str) or not d for d in dependencies):
+        return "depends_on must be a list of proposal IDs"
     return None
+
+
+def _proposal_contract(proposal: dict) -> dict:
+    """Exclude storage/transport annotations, never execution fields."""
+    return {k: v for k, v in proposal.items() if k not in {"_plan_id", "_seen_count"}}
 
 
 def validate_provenance(proposal: dict) -> Optional[str]:
@@ -232,15 +251,32 @@ class CanonicalExecutor:
         at least {"status": ..., "transaction_id": ...}. Never raises for
         ordinary validation/safety failures -- those are reported as a
         status (BLOCKED/STALE/ESCALATE/VALIDATION_FAILED/...), per spec."""
-        if mode not in VALID_MODES:
-            mode = MODE_DRY_RUN
-        tx_id = f"tx-{uuid.uuid4().hex[:16]}"
-        fingerprint = proposal.get("fingerprint", "") if isinstance(proposal, dict) else ""
-        entity = proposal.get("entity") if isinstance(proposal, dict) else None
-        canonical_path = proposal.get("canonical_path") if isinstance(proposal, dict) else None
-        action = proposal.get("action") if isinstance(proposal, dict) else None
+        return self._execute_proposal(proposal, mode, _plan, satisfied_dependencies=set())
 
-        self.store.record_transaction(tx_id, proposal.get("_plan_id") if isinstance(proposal, dict) else None,
+    def _execute_proposal(self, proposal, mode, plan_context, satisfied_dependencies, validated_plan=None):
+        if mode not in VALID_MODES:
+            return {"status": "VALIDATION_FAILED", "transaction_id": None,
+                    "proposal_id": proposal.get("proposal_id") if isinstance(proposal, dict) else None,
+                    "reason": "INVALID_EXECUTION_MODE"}
+        err = validate_proposal_schema(proposal)
+        if err:
+            return {"status": "VALIDATION_FAILED", "transaction_id": None,
+                    "proposal_id": proposal.get("proposal_id") if isinstance(proposal, dict) else None,
+                    "reason": err}
+        fingerprint = proposal["fingerprint"]
+        plan_id = plan_context.get("plan_id") if isinstance(plan_context, dict) else None
+        if plan_id is None:
+            plan_id = proposal.get("_plan_id")
+        if plan_id is None:
+            plan_id = self.store.get_proposal_plan_id(fingerprint)
+        if not isinstance(plan_id, str):
+            plan_id = None
+        tx_id = f"tx-{uuid.uuid4().hex[:16]}"
+        entity = proposal["entity"]
+        canonical_path = proposal["canonical_path"]
+        action = proposal["action"]
+
+        self.store.record_transaction(tx_id, plan_id,
                                        fingerprint, entity, canonical_path, action, mode, state="PLANNED")
         self._event(tx_id, "EXECUTION_STARTED", detail={"mode": mode, "action": action})
 
@@ -250,44 +286,39 @@ class CanonicalExecutor:
             return {"status": status, "transaction_id": tx_id, "reason": reason,
                     "proposal_id": proposal.get("proposal_id") if isinstance(proposal, dict) else None}
 
-        err = validate_proposal_schema(proposal)
-        if err:
-            return fail("VALIDATION_FAILED", err)
-
-        # Plan-origin gate: the highest safe boundary after minimal shape
-        # validation (so a malformed dict is still reported as malformed,
-        # not as an origin failure). `_plan` is supplied internally by
-        # execute_plan, which has already resolved and origin-checked the
-        # whole plan once; a caller invoking execute_proposal directly
-        # (bypassing execute_plan) has no such context, so it is resolved
-        # here from the real persisted record -- the same authoritative
-        # source execute_plan itself uses -- and CANNOT be overridden by
-        # anything the caller passes inside `proposal` itself.
-        if _plan is not None:
-            origin = _plan.get("origin")
+        # Caller metadata only selects a persisted plan. It never supplies
+        # execution authority, including through the legacy _plan argument.
+        if validated_plan is not None:
+            plan = validated_plan[0]
         else:
-            plan_id = self.store.get_proposal_plan_id(fingerprint) if fingerprint else None
-            origin = self.store.get_plan_origin(plan_id) if plan_id else None
-        origin_block = _origin_block_reason(origin, mode)
+            plan = self.store.get_plan(plan_id) if plan_id else None
+        origin_block = _origin_block_reason(plan.get("origin") if plan else None, mode)
         if origin_block is not None:
             return fail("BLOCKED", origin_block)
 
-        persisted_plan_id = self.store.get_proposal_plan_id(fingerprint) if fingerprint else None
-        if self.store.plan_uses_outdated_extraction(persisted_plan_id):
+        if self.store.plan_uses_outdated_extraction(plan_id):
             return fail("STALE", "OUTDATED_EXTRACTOR_VERSION")
+
+        try:
+            proposals = validated_plan[1] if validated_plan is not None else self._validated_proposals(plan)
+        except ExecutorError as e:
+            return fail("VALIDATION_FAILED", str(e))
+        persisted = proposals.get(proposal["proposal_id"])
+        if persisted is None:
+            return fail("VALIDATION_FAILED", "proposal is not a member of the persisted plan")
+        if _proposal_contract(persisted) != _proposal_contract(proposal):
+            return fail("VALIDATION_FAILED", "proposal does not match the persisted plan record")
+        # Never execute from caller-owned nested objects after validation.
+        proposal = persisted
+        for dependency_id in proposal.get("depends_on", []):
+            if dependency_id not in satisfied_dependencies:
+                return fail("SKIPPED_DEPENDENCY_FAILED", "a dependency did not succeed; execute the complete plan")
 
         if action in NO_WRITE_ACTIONS:
             self.store.update_transaction(tx_id, state="NOT_APPLICABLE")
             self._event(tx_id, "NOT_APPLICABLE", result=action)
             return {"status": "NOT_APPLICABLE", "transaction_id": tx_id,
                      "reason": f"Phase 7 action is {action}, never a write", "proposal_id": proposal.get("proposal_id")}
-
-        persisted = self.store.get_proposal(fingerprint) if fingerprint else None
-        if persisted is None:
-            return fail("VALIDATION_FAILED", "proposal fingerprint not found in persisted Phase 7 proposals")
-        for f in ("action", "entity", "canonical_path", "proposed_content", "fingerprint"):
-            if persisted.get(f) != proposal.get(f):
-                return fail("VALIDATION_FAILED", f"proposal field '{f}' does not match the persisted plan record")
 
         err = validate_provenance(proposal)
         if err:
@@ -296,6 +327,12 @@ class CanonicalExecutor:
         err = scan_proposal_for_secrets(proposal)
         if err:
             return fail("BLOCKED", err)
+
+        if mode == MODE_PLAN_ONLY:
+            self.store.update_transaction(tx_id, state="PLAN_ONLY")
+            self._event(tx_id, "PLAN_ONLY", result="execution disabled")
+            return {"status": "PLAN_ONLY", "transaction_id": tx_id,
+                    "proposal_id": proposal["proposal_id"], "reason": "execution disabled in PLAN_ONLY"}
 
         already = self.store.get_committed_transaction_for_fingerprint(fingerprint)
         if already is not None:
@@ -360,15 +397,13 @@ class CanonicalExecutor:
                 return {"status": "STALE", "transaction_id": tx_id,
                          "reason": "CREATE target now exists -- canonical state changed since this proposal was planned, refusing to overwrite",
                          "proposal_id": proposal.get("proposal_id")}
-        elif planned_snapshot is not None:
+        else:
             if _sha256(planned_snapshot) != _sha256(current_text):
                 self.store.update_transaction(tx_id, state="STALE", pre_hash=_sha256(current_text))
                 self._event(tx_id, "STALE", result="canonical state changed since planning")
                 return {"status": "STALE", "transaction_id": tx_id,
                          "reason": "canonical file changed since this proposal was planned -- not applied, needs replanning",
                          "proposal_id": proposal.get("proposal_id")}
-        elif current_text is None:
-            return fail("VALIDATION_FAILED", "no planning-time snapshot and target file does not exist -- ambiguous, not applying")
 
         pre_hash = _sha256(current_text)
         self.store.update_transaction(tx_id, state="PATH_VALIDATED", pre_hash=pre_hash)
@@ -409,6 +444,9 @@ class CanonicalExecutor:
             self._event(tx_id, "DRY_RUN_VALIDATED", result="zero writes performed")
             return {"status": "DRY_RUN_VALIDATED", "transaction_id": tx_id,
                      "reason": "would apply; dry-run performed no write", "proposal_id": proposal.get("proposal_id"), "pre_hash": pre_hash}
+
+        if mode != MODE_APPLY:
+            return fail("BLOCKED", "only APPLY may mutate canonical state")
 
         enf.update_transaction_state(tx_id, "APPLYING")
         self.store.update_transaction(tx_id, state="APPLYING", enforcer_state="APPLYING")
@@ -625,54 +663,99 @@ class CanonicalExecutor:
         dependency order. If a proposal fails, its dependents are skipped
         -- no partial graph corruption from applying a change on top of a
         failed prerequisite."""
-        proposals = {p["proposal_id"]: p for p in plan.get("proposals", [])}
+        def rejected(status, reason):
+            items = plan.get("proposals") if isinstance(plan, dict) else None
+            if not isinstance(items, list) or not items:
+                items = [None]
+            return [{"status": status, "proposal_id": p.get("proposal_id") if isinstance(p, dict) else None,
+                     "reason": reason, "transaction_id": None} for p in items]
 
-        # Plan-origin gate, checked once for the whole plan before
-        # touching any proposal: a VALIDATION or unknown-origin plan is
-        # refused for APPLY (and unknown-origin is refused even for
-        # DRY_RUN) without ever calling execute_proposal, the real
-        # enforcer, or the real MCP adapter for any of its proposals.
-        origin_block = _origin_block_reason(plan.get("origin"), mode)
+        if mode not in VALID_MODES:
+            return rejected("VALIDATION_FAILED", "INVALID_EXECUTION_MODE")
+        plan_id = plan.get("plan_id") if isinstance(plan, dict) else None
+        persisted = self.store.get_plan(plan_id) if isinstance(plan_id, str) else None
+        origin_block = _origin_block_reason(persisted.get("origin") if persisted else None, mode)
         if origin_block is not None:
-            return [{"status": "BLOCKED", "proposal_id": pid, "reason": origin_block,
-                      "transaction_id": None} for pid in proposals]
+            return rejected("BLOCKED", origin_block)
+        if self.store.plan_uses_outdated_extraction(plan_id):
+            return rejected("STALE", "OUTDATED_EXTRACTOR_VERSION")
+        try:
+            proposals = self._validated_proposals(persisted)
+            supplied = self._validated_proposals(plan)
+            if ({pid: _proposal_contract(p) for pid, p in supplied.items()} !=
+                    {pid: _proposal_contract(p) for pid, p in proposals.items()}):
+                raise ExecutorError("plan proposals do not match the persisted plan record")
+        except ExecutorError as e:
+            return rejected("VALIDATION_FAILED", str(e))
 
         order = self._topological_order(proposals)
         results = []
         blocked_ids: set = set()
+        satisfied_ids: set = set()
         for pid in order:
             proposal = proposals[pid]
-            depends_on = proposal.get("depends_on") or []
+            depends_on = proposal.get("depends_on", [])
             if any(d in blocked_ids for d in depends_on):
                 results.append({"status": "SKIPPED_DEPENDENCY_FAILED", "proposal_id": pid,
                                  "reason": "a dependency did not succeed"})
                 blocked_ids.add(pid)
                 continue
-            result = self.execute_proposal(proposal, mode=mode, _plan=plan)
+            result = self._execute_proposal(proposal, mode, persisted, satisfied_ids,
+                                            validated_plan=(persisted, proposals))
             results.append(result)
-            if result["status"] not in ("COMMITTED", "DRY_RUN_VALIDATED", "ALREADY_APPLIED", "NOT_APPLICABLE"):
+            succeeded = result["status"] in ("COMMITTED", "DRY_RUN_VALIDATED", "ALREADY_APPLIED", "PLAN_ONLY")
+            succeeded |= result["status"] == "NOT_APPLICABLE" and proposal["action"] == "NO_CHANGE"
+            if succeeded:
+                satisfied_ids.add(pid)
+            else:
                 blocked_ids.add(pid)
         return results
 
     @staticmethod
+    def _validated_proposals(plan: dict) -> dict:
+        items = plan.get("proposals")
+        if not isinstance(items, list):
+            raise ExecutorError("plan proposals must be a list")
+        proposals = {}
+        fingerprints = set()
+        for proposal in items:
+            err = validate_proposal_schema(proposal)
+            if err:
+                raise ExecutorError(err)
+            pid, fingerprint = proposal["proposal_id"], proposal["fingerprint"]
+            if pid in proposals or fingerprint in fingerprints:
+                raise ExecutorError("duplicate proposal ID or fingerprint")
+            proposals[pid] = proposal
+            fingerprints.add(fingerprint)
+        CanonicalExecutor._topological_order(proposals)
+        return proposals
+
+    @staticmethod
     def _topological_order(proposals: dict) -> list:
-        visited: set = set()
-        order: list = []
-
-        def visit(pid, stack):
-            if pid in visited or pid not in proposals:
-                return
-            if pid in stack:
-                return
-            stack.add(pid)
-            for dep in proposals[pid].get("depends_on") or []:
-                visit(dep, stack)
-            stack.discard(pid)
-            visited.add(pid)
+        """Validate and order the graph in O(proposals + dependencies)."""
+        counts = {}
+        dependents = {pid: [] for pid in proposals}
+        for pid, proposal in proposals.items():
+            dependencies = proposal.get("depends_on", [])
+            if (not isinstance(dependencies, list) or
+                    any(not isinstance(d, str) or d not in proposals for d in dependencies)):
+                raise ExecutorError("missing or malformed dependency")
+            if len(set(dependencies)) != len(dependencies):
+                raise ExecutorError("duplicate dependency")
+            counts[pid] = len(dependencies)
+            for dependency in dependencies:
+                dependents[dependency].append(pid)
+        ready = deque(pid for pid in proposals if counts[pid] == 0)
+        order = []
+        while ready:
+            pid = ready.popleft()
             order.append(pid)
-
-        for pid in proposals:
-            visit(pid, set())
+            for dependent in dependents[pid]:
+                counts[dependent] -= 1
+                if counts[dependent] == 0:
+                    ready.append(dependent)
+        if len(order) != len(proposals):
+            raise ExecutorError("cyclic proposal dependencies")
         return order
 
     def recover_incomplete_transactions(self) -> list:

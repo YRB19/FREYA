@@ -305,18 +305,15 @@ def test_unknown_fingerprint_blocked():
 def test_dependency_ordering_skips_dependents_on_failure():
     ex, store, mcp = new_executor()
     # p1 fails real Phase 8 validation (bad path, rejected by the real
-    # enforcer) -- a genuine failure, unlike action="BLOCKED"/"NO_CHANGE"/
-    # "ESCALATE" which are legitimate Phase 7 terminals Phase 8 correctly
-    # reports as NOT_APPLICABLE, not a failure. depends_on should only
-    # skip dependents when the dependency actually failed to apply.
+    # enforcer). A dependent must not run after this prerequisite fails.
     p1 = make_proposal(fingerprint="fp-p1", canonical_path=".obsidian/bad.md")
     p1["proposal_id"] = "p1"
     p2 = make_proposal(fingerprint="fp-p2")
     p2["proposal_id"] = "p2"
     p2["depends_on"] = ["p1"]
-    persist(store, p1)
-    persist(store, p2)
     plan = {"plan_id": "plan-dep", "origin": "PRODUCTION", "proposals": [p1, p2]}
+    store.record_plan(plan)
+    store.record_proposals([p1, p2], plan_id=plan["plan_id"])
     results = ex.execute_plan(plan, mode=MODE_APPLY)
     by_id = {r["proposal_id"]: r["status"] for r in results}
     check("failed dependency itself is BLOCKED", by_id.get("p1") == "BLOCKED")
@@ -325,16 +322,15 @@ def test_dependency_ordering_skips_dependents_on_failure():
 
 def test_dependency_ordering_proceeds_when_dependency_is_legitimate_noop():
     ex, store, mcp = new_executor(initial_files={TEST_PATH: "## Notes\nExisting content.\n"})
-    # A NOT_APPLICABLE dependency (NO_CHANGE/ESCALATE/BLOCKED at the Phase 7
-    # level) is not a Phase 8 failure -- its dependents should still run.
+    # NO_CHANGE is a satisfied prerequisite; ESCALATE/BLOCKED are not.
     p1 = make_proposal(fingerprint="fp-noop1", action="NO_CHANGE")
     p1["proposal_id"] = "p1"
     p2 = make_proposal(fingerprint="fp-noop2")
     p2["proposal_id"] = "p2"
     p2["depends_on"] = ["p1"]
-    persist(store, p1)
-    persist(store, p2)
     plan = {"plan_id": "plan-dep2", "origin": "PRODUCTION", "proposals": [p1, p2]}
+    store.record_plan(plan)
+    store.record_proposals([p1, p2], plan_id=plan["plan_id"])
     results = ex.execute_plan(plan, mode=MODE_APPLY)
     by_id = {r["proposal_id"]: r["status"] for r in results}
     check("dependent of a legitimate no-op still executes", by_id.get("p2") == "COMMITTED")
@@ -480,9 +476,9 @@ def test_dry_run_batch_zero_writes():
     ex, store, mcp = new_executor(initial_files={TEST_PATH: "## Notes\nExisting content.\n"})
     p1 = make_proposal(fingerprint="fp-b1")
     p2 = make_proposal(fingerprint="fp-b2", proposed_content="- another fact")
-    persist(store, p1)
-    persist(store, p2)
     plan = {"plan_id": "plan-batch", "origin": "PRODUCTION", "proposals": [p1, p2]}
+    store.record_plan(plan)
+    store.record_proposals([p1, p2], plan_id=plan["plan_id"])
     results = ex.execute_plan(plan, mode=MODE_DRY_RUN)
     check("batch dry-run all DRY_RUN_VALIDATED", all(r["status"] == "DRY_RUN_VALIDATED" for r in results))
     check("batch dry-run leaves content untouched", mcp.files[TEST_PATH] == "## Notes\nExisting content.\n")
@@ -624,9 +620,9 @@ def test_origin_null_blocked():
 
 def test_origin_malformed_blocked():
     ex, store, mcp = new_executor(initial_files={TEST_PATH: "## Notes\nExisting content.\n"})
-    proposal = make_proposal(fingerprint="fp-origin-8")
     for bad in ("", "production", "PRODUCTION ", "Validation", "TEST"):
-        persist(store, proposal, plan_id="plan-origin-8", origin=bad)
+        proposal = make_proposal()
+        persist(store, proposal, plan_id=f"plan-origin-8-{proposal['fingerprint']}", origin=bad)
         result = ex.execute_proposal(proposal, mode=MODE_APPLY)
         check(f"malformed origin {bad!r} -> BLOCKED", result["status"] == "BLOCKED")
 

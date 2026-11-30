@@ -676,14 +676,22 @@ class FreyaStateStore:
     # ---- Layer 7: plans / proposals --------------------------------------
 
     def record_plan(self, plan: dict, source_file: Optional[str] = None) -> None:
+        """Save an immutable execution snapshot; revisions require a new ID."""
         now = time.time()
         origin = plan.get("origin")
         if origin not in ("PRODUCTION", "VALIDATION"):
             origin = "UNKNOWN"  # never inferred as PRODUCTION -- see canonical_executor origin gate
         with self._cursor() as cur:
+            existing = cur.execute(
+                "SELECT plan_json, source_file, origin FROM plans WHERE plan_id=?", (plan["plan_id"],),
+            ).fetchone()
+            if existing:
+                if (json.loads(existing["plan_json"]) != plan or existing["origin"] != origin
+                        or existing["source_file"] != source_file):
+                    raise ValueError("persisted plans are immutable; create a new plan_id")
+                return
             cur.execute(
-                "INSERT INTO plans (plan_id, source_file, plan_json, created_at, origin) VALUES (?,?,?,?,?) "
-                "ON CONFLICT(plan_id) DO UPDATE SET plan_json=excluded.plan_json, origin=excluded.origin",
+                "INSERT INTO plans (plan_id, source_file, plan_json, created_at, origin) VALUES (?,?,?,?,?)",
                 (plan["plan_id"], source_file, json.dumps(plan), now, origin),
             )
         self.audit(source_file, None, "plan_recorded",
@@ -825,7 +833,7 @@ class FreyaStateStore:
     _TERMINAL_TRANSACTION_STATES = {
         "COMMITTED", "ALREADY_APPLIED", "NO_CHANGE_NOOP", "NOT_APPLICABLE",
         "BLOCKED", "VALIDATION_FAILED", "STALE", "ROLLED_BACK", "ROLLBACK_FAILED",
-        "DRY_RUN_VALIDATED", "RECOVERY_REQUIRED",
+        "DRY_RUN_VALIDATED", "RECOVERY_REQUIRED", "PLAN_ONLY", "SKIPPED_DEPENDENCY_FAILED",
     }
 
     def list_incomplete_transactions(self) -> list[dict]:
