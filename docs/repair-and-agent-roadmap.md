@@ -1,0 +1,80 @@
+# FREYA Repair Plan and Agent Roadmap
+
+Baseline: 30 November 2026, commit `d44f55b`.
+
+FREYA's knowledge pipeline is running, but the broader JARVIS goal still needs a project controller, durable tasks, tool execution, and a usable review workflow. Repair the execution and evidence boundaries before building autonomous behavior on them. The daemon stays in PLAN_ONLY during this work.
+
+## Current condition
+
+The baseline passes 265 pytest tests. Extractor version 2 has reprocessed 171 sources; the resulting plans contain 74 grouped reviews and one NO_CHANGE. Twenty-one earlier graph claims require review. Recovery reconciliation reports HEALTHY with zero active warnings, while preserving known historical recovery residue. These results establish the condition of the knowledge pipeline, not completion of a general agent.
+
+Earlier repairs already cover test isolation, confirmation across distinct source files, extraction version invalidation, ambiguous prose and Claude export review, serialized watcher processing, isolated service releases, transient launchd activation failures, and reviewed recovery of four historical disposable test transactions. Keep these regressions covered.
+
+## Remaining repairs
+
+The November 16 audit reproducer was rerun against the baseline in temporary state with a fake canonical adapter. The following defects remain. Priorities describe repair order; the live daemon does not currently invoke the canonical executor.
+
+| ID | Priority | Defect and change | Acceptance check |
+| --- | --- | --- | --- |
+| R1 | P1 | The executor accepts PLAN_ONLY but falls through to the write path. Permit mutations only under explicit APPLY; reject unknown modes. | PLAN_ONLY and invalid modes cause no MCP calls, recovery creation, or path locks, even with a valid production proposal. |
+| R2 | P1 | Caller plan metadata can override persisted origin. Several execution fields, including section and the planning snapshot, are not bound to the stored plan. Resolve the authoritative plan and compare the complete proposal contract before execution. | Forged origin, membership, section, snapshot, provenance, content, or dependencies fail before any canonical operation. A newer global fingerprint index cannot redefine an older plan's proposal. |
+| R3 | P1 | Dependency ordering silently accepts cycles, missing references, and duplicate IDs. A blocked or escalated prerequisite is treated as successful. Validate the whole graph before execution and propagate failed prerequisites. | Malformed graphs execute nothing. An ESCALATE or BLOCKED prerequisite prevents downstream writes; legitimate NO_CHANGE prerequisites remain usable. |
+| R4 | P1 | A legitimate append to a nonfinal section fails preservation verification because it checks for the entire old note as one substring. The test adapter appends at the end of the document. | A realistic section adapter passes a middle-section append while detecting changes to the preamble, other sections, and old target content. Define behavior for duplicate headings and fenced headings. |
+| R5 | P1 | Two valid proposals for the same note leave the second STALE after the first changes the note. | Execute an ordered batch against verified intermediate snapshots, detect external edits between writes, and preserve independent recovery evidence. Never bypass the original snapshot check. |
+| R6 | P1 | A LOW-confidence historical candidate can supersede an active relationship before the confidence gate. Relationship cardinality and repeated observations also need review. | LOW-confidence evidence cannot mutate an active relationship. Independent sources can confirm; replaying the same observation cannot inflate confidence. Multiple legitimate dependencies coexist. |
+| R7 | P1 | ChatGPT export prose can still become USER_STATEMENT/IMPLEMENTED evidence without role or acceptance checks. Claude exports already require review. | Assistant suggestions and quoted history remain reviewable; only attributable user decisions or supported project evidence establish current facts. Test both export formats. |
+| R8 | P2 | Execution CLI failure statuses omit some rollback, recovery, and dependency failures; health summaries do not consistently reflect executor events. Restart reconciliation needs a complete attestation and lock policy. | Every uncertain/failed outcome exits unsuccessfully and appears in health output. Restart never equates unavailable reads with absence or releases an unresolved recovery lock without a defined resolution. |
+
+## Product gaps after the confirmed defects
+
+These are capabilities or integration work, rather than bugs reproduced above.
+
+| ID | Gap | Completion criterion |
+| --- | --- | --- |
+| G1 | Review decisions lack a complete accept/reject workflow. | Show the source excerpt, reason, intended diff and affected project; persist the decision and invalidate it when its source, plan, or canonical snapshot changes. |
+| G2 | Project discovery relies on static registration. | Onboard an existing or newly created project, associate repositories/docs/chats explicitly, and resolve name collisions without silent cross-project attribution. |
+| G3 | Chat ingestion lacks a shared role-aware conversation model. | Preserve speaker, timestamp, source location, quoted text, and explicit acceptance; connect decisions to documents without treating assistant output as user intent. |
+| G4 | Configuration and runtime dependencies need consolidation. | A fresh supported environment can install and test FREYA, locate/configure the external enforcer and MCP adapter, and report missing dependencies clearly. Document Python support and run these checks in CI. |
+| G5 | Retrieval and extraction efficiency need measured budgets. | Benchmark representative projects; track latency, cache reuse, tokens and failure rates. Reprocess changed content/rule versions, bound queues, and avoid model calls for unchanged inputs. |
+
+## Repair sequence
+
+1. **Execution boundaries (start now): R1–R3.** Add isolated regressions, make persisted records authoritative, validate graphs before side effects, and run the full suite. Commit the plan separately from the repair implementation.
+2. **Canonical correctness: R4–R5 and R8.** Use realistic section edits, specify batching semantics, and make recovery/CLI outcomes consistent. Exercise failures and external edits in temporary notes and state.
+3. **Evidence correctness: R6–R7.** Move confidence checks before graph changes, deduplicate observations, and require conversation authorship. Reprocess a copied database and compare graph/review output before updating the live pipeline.
+4. **Review and operational integration: G1, G4 and G5.** Complete decisions, fresh-install checks, health visibility and measured performance. Refresh the audit status and operating documentation.
+
+Each batch must pass its regressions and the existing suite, receive a diff review, and use granular commits. Use OpenCode for review/commit/push when its connection and quota work; otherwise record the blocker and verify any normal Git push directly. Never include unrelated work or production state in commits.
+
+Before enabling canonical APPLY, close R1–R8, verify a complete reviewed proposal through read-back and recovery in an isolated integration environment, and review the pending source evidence. Preserve canonical note hashes, existing transaction history and recovery artifacts during tests and deployments. Roll out the repaired daemon in PLAN_ONLY first. Existing permission controls remain in force for later agent actions.
+
+## Roadmap toward JARVIS
+
+The original goal is an assistant that understands a natural-language goal, finds context across projects and chats, chooses tools, acts, verifies the result, remembers it, and resumes interrupted work. Keep this controller separate from the file-watching knowledge pipeline.
+
+| Milestone | Work | Demonstration required |
+| --- | --- | --- |
+| 1. Project assistant | G2–G3; project overview and source-linked retrieval; text command interface. | Create a project, add a document and chat, and retrieve its accepted decisions with correct source links. No manual registry editing. |
+| 2. Verified task runner | Controller loop; explicit tool schemas for files, terminal and selected services; action limits; result verification. | Complete one requested project task, check its result independently, and record what changed. Failed actions have a visible recovery path. |
+| 3. Persistent assistant | Durable task journal; restart/resume, cancellation, bounded retries and idempotent actions; preferences separate from project facts. | Interrupt a task and resume it without duplicating a write or losing the user's instruction. Cancellation stops subsequent actions. |
+| 4. Bounded project autopilot | Task queues and priorities across projects; reporting; cost/time budgets; evaluation on three representative projects. | Maintain documents and follow agreed tasks across three projects for a trial period, with attributable decisions and observable failures. |
+| 5. Broader personal agent | Additional app/browser integrations and cross-project planning; optional voice and proactive workflows. | Meet explicit reliability and user-control criteria for each added capability before enabling it. |
+
+With focused development and working model/chat access, a useful project-assistant pilot may take roughly 1–2 weeks after the core repairs; a bounded autopilot may take another 4–8 weeks. A broad laptop-and-internet JARVIS remains a multi-month effort. These are planning ranges, not delivery commitments; revise them after the repair batches and first end-to-end demonstration.
+
+## Progress record
+
+- [x] Record the baseline, reproduced defects, repair order and post-repair milestones.
+- [ ] Close R1–R3 and publish validation results.
+- [ ] Close R4–R5 and R8.
+- [ ] Close R6–R7 and review the extraction trial.
+- [ ] Complete the review and operational integration gate.
+- [ ] Demonstrate milestones 1–4 in sequence.
+
+## Project references
+
+- [Original product vision](/Users/yoboxo/Developer/Developer/ChatGPT%20Data/FREYA/2026-11-16-product-vision.md)
+- [November 16 project review](/Users/yoboxo/Developer/Developer/ChatGPT%20Data/FREYA/2026-11-16-project-review.md)
+- [November 16 change plan](/Users/yoboxo/Developer/Developer/ChatGPT%20Data/FREYA/2026-11-16-change-plan.md)
+- [Audit reproducer](/Users/yoboxo/Developer/Developer/ChatGPT%20Data/FREYA/evidence/reproduce_findings.py)
+- [November 30 deployment evidence](/Users/yoboxo/freya_backups/extraction_quality_20261130_activation.json)

@@ -1,5 +1,8 @@
 # FREYA - The autonomous AI
 
+See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
+remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
+
 ## Extraction quality — 27 November 2026
 
 Extractor version 2 requires an explicit matching project subject for prose
