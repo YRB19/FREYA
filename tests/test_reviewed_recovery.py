@@ -91,6 +91,30 @@ def test_invalid_review_preserves_preexisting_owned_quarantine(tmp_path):
     assert ex.mcp.calls == []
 
 
+def test_same_transaction_cannot_run_two_reviewed_restores(tmp_path):
+    ex, tid = setup_recovery(tmp_path)
+    assert ex.store.acquire_path_lock(TEST_PATH, tid)
+    delete = ex.mcp.delete
+    concurrent = []
+
+    def attempt_second_restore(path):
+        concurrent.append(restore(ex, tid))
+        return delete(path)
+
+    ex.mcp.delete = attempt_second_restore
+    assert restore(ex, tid)["status"] == "ROLLED_BACK"
+    assert concurrent[0]["status"] == "BLOCKED"
+    assert "another reviewed recovery" in concurrent[0]["reason"]
+    assert ex.mcp.calls == [("delete", TEST_PATH)]
+    # A later request reaches the ordinary terminal-manifest guard, rather
+    # than being blocked by a stale operator lease. Completed history is
+    # preserved; this API does not replay completed restoration lifecycles.
+    later = restore(ex, tid, None)
+    assert later["status"] == "BLOCKED"
+    assert "resumable rollback state" in later["reason"]
+    assert ex.store.get_path_lock(TEST_PATH) is None
+
+
 @pytest.mark.parametrize("field,value", [("target_path", "Notion/Other.md"),
                                        ("pre_content_hash", "bad-hash"),
                                        ("authorization", "DENIED")])

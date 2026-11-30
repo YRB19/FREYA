@@ -4,6 +4,7 @@ Restores an existing APPLY transaction to its recorded pre-state. A caller
 must supply the reviewed current hash (None means confirmed absence).
 Every canonical write still goes through the enforcer and MCP adapter.
 """
+import fcntl
 import json
 import os
 import re
@@ -15,6 +16,36 @@ from .canonical_executor import _sha256
 
 
 def restore_reviewed_transaction(executor, transaction_id, *, expected_current_hash, reason):
+    """Serialize operator restores, including reuse of a retained path lock.
+
+    The process-scoped advisory lock releases on a crash. Its file remains
+    inside the recovery artifact and never grants canonical write authority.
+    """
+    def blocked(message):
+        return {"status": "BLOCKED", "transaction_id": transaction_id, "reason": message}
+
+    if not isinstance(transaction_id, str) or not re.fullmatch(r"tx-[A-Za-z0-9-]+", transaction_id):
+        return blocked("invalid transaction id")
+    root = Path(executor.enforcer.RECOVERY_ROOT).resolve()
+    artifact = root / transaction_id
+    if artifact.is_symlink() or not artifact.is_dir() or not artifact.resolve().is_relative_to(root):
+        return blocked("missing or unconfined recovery artifact")
+    try:
+        descriptor = os.open(artifact / ".review.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    except OSError:
+        return blocked("could not acquire reviewed recovery lease")
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return blocked("another reviewed recovery is active")
+        return _restore_reviewed_transaction(executor, transaction_id,
+                                             expected_current_hash=expected_current_hash, reason=reason)
+    finally:
+        os.close(descriptor)
+
+
+def _restore_reviewed_transaction(executor, transaction_id, *, expected_current_hash, reason):
     """Resume a reviewed rollback, preserving history and observed content.
 
     Refuses changed/unreadable targets, occupied locks, mismatched recovery
@@ -26,8 +57,6 @@ def restore_reviewed_transaction(executor, transaction_id, *, expected_current_h
     def blocked(message):
         return {"status": "BLOCKED", "transaction_id": transaction_id, "reason": message}
 
-    if not re.fullmatch(r"tx-[A-Za-z0-9-]+", transaction_id or ""):
-        return blocked("invalid transaction id")
     if not isinstance(reason, str) or not reason.strip():
         return blocked("a review reason is required")
     if expected_current_hash is not None and (
