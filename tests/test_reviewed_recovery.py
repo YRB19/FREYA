@@ -83,6 +83,14 @@ def test_occupied_lock_is_never_taken_over(tmp_path):
     assert ex.mcp.calls == []
 
 
+def test_invalid_review_preserves_preexisting_owned_quarantine(tmp_path):
+    ex, tid = setup_recovery(tmp_path)
+    assert ex.store.acquire_path_lock(TEST_PATH, tid)
+    assert restore(ex, tid, "wrong reviewed content")["status"] == "BLOCKED"
+    assert ex.store.get_path_lock(TEST_PATH)["transaction_id"] == tid
+    assert ex.mcp.calls == []
+
+
 @pytest.mark.parametrize("field,value", [("target_path", "Notion/Other.md"),
                                        ("pre_content_hash", "bad-hash"),
                                        ("authorization", "DENIED")])

@@ -858,6 +858,16 @@ class FreyaStateStore:
             ).fetchone()
         return dict(row) if row else None
 
+    def get_unresolved_transaction_for_path(self, canonical_path: str) -> Optional[dict]:
+        """Quarantine persists even if a historical process lost its lock."""
+        with self._cursor() as cur:
+            row = cur.execute(
+                "SELECT * FROM transactions WHERE canonical_path=? "
+                "AND state IN ('RECOVERY_REQUIRED','ROLLBACK_FAILED','WRITE_FAILED') LIMIT 1",
+                (canonical_path,),
+            ).fetchone()
+        return dict(row) if row else None
+
     def record_transaction_event(self, transaction_id: str, event: str,
                                   result: Optional[str] = None, detail: Optional[dict] = None) -> None:
         now = time.time()
@@ -919,11 +929,17 @@ class FreyaStateStore:
             pending_escalation = cur.execute(
                 "SELECT COUNT(*) c FROM files WHERE escalated=1 AND status='NEEDS_REVIEW'").fetchone()["c"]
             last_write = cur.execute(
-                "SELECT MAX(ts) t FROM audit_log WHERE event='canonical_write'").fetchone()["t"]
+                "SELECT MAX(ts) t FROM (SELECT ts FROM audit_log WHERE event='canonical_write' "
+                "UNION ALL SELECT created_at AS ts FROM transaction_events WHERE event='COMMITTED')").fetchone()["t"]
+            executor_by_status = {r["state"]: r["c"] for r in cur.execute(
+                "SELECT state, COUNT(*) c FROM transactions GROUP BY state")}
         return {
             "total_files_tracked": total,
             "by_status": by_status,
             "failed_count": failed,
             "pending_escalations": pending_escalation,
             "last_canonical_write_ts": last_write,
+            "executor_by_status": executor_by_status,
+            "executor_unresolved_count": sum(executor_by_status.get(state, 0) for state in
+                                              ("RECOVERY_REQUIRED", "ROLLBACK_FAILED", "WRITE_FAILED")),
         }

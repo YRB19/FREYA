@@ -39,7 +39,9 @@ def restore_reviewed_transaction(executor, transaction_id, *, expected_current_h
     if not tx or tx["mode"] != "APPLY" or tx["state"] not in {"RECOVERY_REQUIRED", "ROLLED_BACK"}:
         return blocked("only an existing APPLY transaction awaiting reviewed recovery is eligible")
     path = tx["canonical_path"]
-    if not path or not store.acquire_path_lock(path, transaction_id):
+    existing_lock = store.get_path_lock(path) if path else None
+    owned_lock = bool(existing_lock and existing_lock["transaction_id"] == transaction_id)
+    if not path or (existing_lock and not owned_lock) or (not existing_lock and not store.acquire_path_lock(path, transaction_id)):
         return blocked("target is missing or locked; no lock takeover is permitted")
 
     started = completed = False
@@ -142,5 +144,5 @@ def restore_reviewed_transaction(executor, transaction_id, *, expected_current_h
             store.record_transaction_event(transaction_id, "RECOVERY_REQUIRED", result=type(exc).__name__)
         return blocked("recovery could not be verified: " + type(exc).__name__)
     finally:
-        if not started or completed:
+        if completed or (not started and not owned_lock):
             store.release_path_lock(path, transaction_id)

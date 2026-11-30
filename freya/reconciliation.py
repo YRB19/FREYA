@@ -7,9 +7,10 @@ Hard guarantees
   * A component that cannot be evaluated is reported UNKNOWN with the real
     exception text; errors are never converted into a healthy result.
 
-Facts this module relies on (OBSERVED in the production DB / recovery store)
-  * transactions.state in {NOT_APPLICABLE, COMMITTED, DRY_RUN_VALIDATED,
-    ALREADY_APPLIED, ROLLED_BACK, STALE, RECOVERY_REQUIRED}; the enforcer pairs
+Transaction and artifact contract
+  * See TERMINAL_STATES and EXPECTED_ENFORCER_STATE for supported outcomes.
+    Unsuccessful execution is reported explicitly; unresolved writes require
+    review and retain their quarantine. The enforcer pairs
     COMMITTED<->COMPLETE and ROLLED_BACK<->RESTORE_VALIDATED, DRY_RUN_VALIDATED
     <->RECOVERY_VERIFIED. Terminal transactions emit an event named like the state.
   * Recovery artifact = directory ``<recovery>/<transaction_id>/manifest.json``
@@ -18,9 +19,8 @@ Facts this module relies on (OBSERVED in the production DB / recovery store)
     pre_content_file, state_history[{state,timestamp,note}]. The post hash lives
     in SQLite (transactions.post_hash), NOT in the manifest, and ``action`` is
     not a manifest field.
-  * The recovery store also contains many ``tx-*`` directories with no database
-    row: the Layer 8 / enforcer test suites write there (the enforcer hardcodes
-    its recovery root). They are reported as ONE aggregated INFO finding.
+  * Historical ``tx-*`` directories with no database row are reported as ONE
+    aggregated INFO finding. Current tests use temporary recovery roots.
 Anything not listed above is not assumed.
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ SAMPLE = 5
 
 TERMINAL_STATES = frozenset(
     {"COMMITTED", "ROLLED_BACK", "NOT_APPLICABLE", "DRY_RUN_VALIDATED", "ALREADY_APPLIED", "STALE",
-     "PLAN_ONLY", "SKIPPED_DEPENDENCY_FAILED"}
+     "PLAN_ONLY", "SKIPPED_DEPENDENCY_FAILED", "BLOCKED", "VALIDATION_FAILED", "WRITE_FAILED", "ROLLBACK_FAILED"}
 )
 # state -> acceptable enforcer_state values (None = enforcer never ran)
 EXPECTED_ENFORCER_STATE = {
@@ -55,6 +55,9 @@ EXPECTED_ENFORCER_STATE = {
     "ALREADY_APPLIED": {None},
     "STALE": {None, "RECOVERY_VERIFIED"},
     "BLOCKED": {None, "RECOVERY_VERIFIED"},
+    "VALIDATION_FAILED": {None},
+    "WRITE_FAILED": {"APPLY_FAILED", "VALIDATION_FAILED"},
+    "ROLLBACK_FAILED": {"RESTORE_FAILED"},
 }
 IN_FLIGHT_EVENTS = frozenset({"EXECUTION_STARTED", "PATH_VALIDATED", "RECOVERY_VERIFIED", "APPLYING"})
 
@@ -164,6 +167,16 @@ class Phase9AReconciliation:
                     evidence={**ev, "events": names}, recommended_action=(
                         "do not treat as success; confirm actual canonical state through MCP, then decide; "
                         "if it is Phase 8 experiment residue, register it explicitly"), **base))
+            elif st in {"WRITE_FAILED", "ROLLBACK_FAILED"}:
+                self._emit(out, Finding(
+                    category="TX_EXECUTION_FAILED", severity="ERROR", escalation_required=True,
+                    summary=f"{tid} failed ({st}); target remains quarantined",
+                    evidence={**ev, "events": names}, recommended_action="review canonical and recovery evidence before any further write", **base))
+            elif st in {"BLOCKED", "VALIDATION_FAILED", "STALE", "SKIPPED_DEPENDENCY_FAILED", "ROLLED_BACK"}:
+                self._emit(out, Finding(
+                    category="TX_EXECUTION_UNSUCCESSFUL", severity="INFO",
+                    summary=f"{tid} did not commit ({st})", evidence={**ev, "events": names},
+                    recommended_action="review or replan if the requested change is still needed", **base))
             elif st not in TERMINAL_STATES:
                 self._emit(out, Finding(
                     category="TX_UNRECOGNIZED_OR_INFLIGHT_STATE", severity="WARNING", escalation_required=True,
@@ -238,7 +251,7 @@ class Phase9AReconciliation:
                     category="LOCK_PATH_MISMATCH", severity="ERROR", subject="path",
                     summary=f"lock path {path} differs from owner transaction path {t.get('canonical_path')}",
                     evidence=ev, current_state=st, recommended_action="inspect; do not release automatically", **base))
-            if st == "RECOVERY_REQUIRED":
+            if st in {"RECOVERY_REQUIRED", "WRITE_FAILED", "ROLLBACK_FAILED"}:
                 self._emit(out, Finding(
                     category="LOCK_ON_RECOVERY_REQUIRED_TX", severity="WARNING", current_state=st,
                     summary=f"lock on {path} is held by RECOVERY_REQUIRED {tid}", evidence=ev,

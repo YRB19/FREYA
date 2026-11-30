@@ -27,7 +27,6 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import os
-import re
 import uuid
 from collections import deque
 from pathlib import Path
@@ -36,6 +35,7 @@ from typing import Optional
 from .classifier import redact_for_extraction
 from .state_store import FreyaStateStore
 from .markdown_sections import SectionError, section_parts
+from .commit_attestation import attest_verified_commit
 
 MODE_PLAN_ONLY = "PLAN_ONLY"
 MODE_DRY_RUN = "DRY_RUN"
@@ -334,14 +334,30 @@ class CanonicalExecutor:
         if not path_check["allowed"]:
             return fail("BLOCKED", f"path rejected by enforcer: {path_check['reason']}")
 
+        if self.store.get_unresolved_transaction_for_path(canonical_path):
+            return fail("BLOCKED", "target has an unresolved write; reviewed recovery is required")
+
         if not self.store.acquire_path_lock(canonical_path, tx_id):
             return fail("BLOCKED", f"path {canonical_path} is locked by another in-flight transaction")
 
         try:
-            return self._execute_locked(tx_id, proposal, mode, enf, entity_scope, derived_scope,
-                                        canonical_path, action, fingerprint, batch_target)
+            result = self._execute_locked(tx_id, proposal, mode, enf, entity_scope, derived_scope,
+                                          canonical_path, action, fingerprint, batch_target)
+            result.setdefault("proposal_id", proposal["proposal_id"])
+            return result
+        except Exception as e:
+            tx = self.store.get_transaction(tx_id)
+            uncertain = tx["state"] in {"APPLYING", "APPLIED", "READ_BACK_VERIFIED", "VERIFICATION_FAILED",
+                                         "RESTORING", "RESTORED", "ROLLBACK_FAILED", "RECOVERY_REQUIRED"}
+            try:
+                self.store.update_transaction(tx_id, enforcer_state=enf.read_recovery_point(tx_id)["status"])
+            except Exception:
+                pass  # preserve the last observed state if its manifest is unavailable
+            return fail("RECOVERY_REQUIRED" if uncertain else "BLOCKED", f"execution interrupted: {type(e).__name__}: {e}")
         finally:
-            self.store.release_path_lock(canonical_path, tx_id)
+            tx = self.store.get_transaction(tx_id)
+            if tx["state"] not in {"RECOVERY_REQUIRED", "ROLLBACK_FAILED", "WRITE_FAILED"}:
+                self.store.release_path_lock(canonical_path, tx_id)
 
     def _execute_locked(self, tx_id, proposal, mode, enf, entity_scope, derived_scope, canonical_path,
                         action, fingerprint, batch_target=None):
@@ -459,16 +475,18 @@ class CanonicalExecutor:
         try:
             applied = self._dispatch_write(action, proposal)
         except Exception as e:
-            enf.update_transaction_state(tx_id, "APPLY_FAILED")
-            self.store.update_transaction(tx_id, state="WRITE_FAILED", enforcer_state="APPLY_FAILED", error=str(e))
+            st = self._enf_advance(enf, tx_id, "VALIDATION_FAILED", note="write outcome unconfirmed")
+            self.store.update_transaction(tx_id, state="RECOVERY_REQUIRED", enforcer_state=st, error=str(e))
             self._event(tx_id, "WRITE_FAILED", result=str(e))
-            return {"status": "WRITE_FAILED", "transaction_id": tx_id, "reason": f"write raised: {e}", "proposal_id": proposal.get("proposal_id")}
+            self._event(tx_id, "RECOVERY_REQUIRED", result="write outcome unconfirmed; path quarantined")
+            return {"status": "RECOVERY_REQUIRED", "transaction_id": tx_id, "reason": f"write raised: {e}", "proposal_id": proposal.get("proposal_id")}
 
         if not applied:
-            enf.update_transaction_state(tx_id, "APPLY_FAILED")
-            self.store.update_transaction(tx_id, state="WRITE_FAILED", enforcer_state="APPLY_FAILED")
+            st = self._enf_advance(enf, tx_id, "VALIDATION_FAILED", note="write outcome unconfirmed")
+            self.store.update_transaction(tx_id, state="RECOVERY_REQUIRED", enforcer_state=st)
             self._event(tx_id, "WRITE_FAILED", result="mcp write returned falsy")
-            return {"status": "WRITE_FAILED", "transaction_id": tx_id, "reason": "MCP write did not confirm success", "proposal_id": proposal.get("proposal_id")}
+            self._event(tx_id, "RECOVERY_REQUIRED", result="write outcome unconfirmed; path quarantined")
+            return {"status": "RECOVERY_REQUIRED", "transaction_id": tx_id, "reason": "MCP write did not confirm success", "proposal_id": proposal.get("proposal_id")}
 
         enf.update_transaction_state(tx_id, "APPLIED")
         self.store.update_transaction(tx_id, state="APPLIED", enforcer_state="APPLIED")
@@ -485,25 +503,14 @@ class CanonicalExecutor:
 
         post_hash = _sha256(post_text)
         enf.update_transaction_state(tx_id, "READ_BACK_VERIFIED")
-        enf.update_transaction_state(tx_id, "VALIDATED")
-        # The real enforcer's MUTATION happy-path routes every successful
-        # transaction through RESTORING/RESTORED/RESTORE_VALIDATED before
-        # COMPLETE -- VALIDATED has no other outgoing transition for a
-        # MUTATION transaction_type in its transition graph. FREYA performs
-        # no actual content restoration here; these three calls are the
-        # enforcer-mandated close-out of the recovery point, not a
-        # rollback. Flagged in the Phase 8 report as an interpretation
-        # forced by the real enforcer's state machine, not a guess hidden
-        # from view.
-        enf.update_transaction_state(tx_id, "RESTORING", note="finalizing recovery point; write succeeded, no content restore performed")
-        enf.update_transaction_state(tx_id, "RESTORED")
-        enf.update_transaction_state(tx_id, "RESTORE_VALIDATED")
-        enf.update_transaction_state(tx_id, "COMPLETE")
+        self.store.update_transaction(tx_id, state="READ_BACK_VERIFIED", enforcer_state="READ_BACK_VERIFIED", post_hash=post_hash)
+        self._event(tx_id, "READ_BACK_VERIFIED", result="read-back verified", detail={"post_hash": post_hash})
+        attest_verified_commit(enf, self.store.get_transaction(tx_id))
+        enf.record_audit_event(tx_id, "CANONICAL_WRITE_COMMITTED", canonical_path, "success",
+                                extra={"action": action, "fingerprint": fingerprint})
 
         self.store.update_transaction(tx_id, state="COMMITTED", enforcer_state="COMPLETE", post_hash=post_hash)
         self._event(tx_id, "COMMITTED", result="read-back verified")
-        enf.record_audit_event(tx_id, "CANONICAL_WRITE_COMMITTED", canonical_path, "success",
-                                extra={"action": action, "fingerprint": fingerprint})
         if batch_target is not None:
             batch_target["expected"] = post_text
             batch_target["previous_transaction_id"] = tx_id
@@ -700,7 +707,13 @@ class CanonicalExecutor:
                         raise ExecutorError("same-note proposals must share one existing-note snapshot; replan mixed CREATE or snapshots")
                 else:
                     batch_targets[path] = {"baseline": snapshot, "expected": snapshot,
-                                           "create": proposal["action"] == "CREATE"}
+                                           "create": proposal["action"] == "CREATE", "sections": {}}
+                section = proposal.get("section")
+                sections = batch_targets[path]["sections"]
+                replaces = proposal["action"] in {"UPDATE", "REPLACE_SECTION", "REMOVE_RELATIONSHIP"}
+                if section in sections and (sections[section] or replaces):
+                    raise ExecutorError("overlapping section replacements require a new reviewed plan")
+                sections[section] = replaces
         except ExecutorError as e:
             return rejected("VALIDATION_FAILED", str(e))
 
@@ -785,12 +798,19 @@ class CanonicalExecutor:
         return order
 
     def recover_incomplete_transactions(self) -> list:
-        """Restart-safety entry point. Never blindly replays: inspects
-        current canonical hash for each incomplete transaction and only
-        classifies, never re-applies automatically."""
+        """Classify interrupted writes; finish proven enforcer attestations.
+
+        Never reapply canonical content. Unresolved outcomes retain quarantine.
+        """
         results = []
         for tx in self.store.list_incomplete_transactions():
             canonical_path = tx["canonical_path"]
+            if canonical_path and not self._retain_recovery_lock(tx):
+                self.store.update_transaction(tx["transaction_id"], state="RECOVERY_REQUIRED")
+                self._event(tx["transaction_id"], "RESTART_RECOVERY", result="LOCK_CONFLICT")
+                results.append({"transaction_id": tx["transaction_id"],
+                                "classification": "LOCK_CONFLICT", "new_state": "RECOVERY_REQUIRED"})
+                continue
             try:
                 if not canonical_path:
                     raise ExecutorError("transaction has no canonical path")
@@ -803,12 +823,31 @@ class CanonicalExecutor:
                 # (whose pre_hash is None). Keep its lock for review.
                 self.store.update_transaction(tx["transaction_id"], state="RECOVERY_REQUIRED")
                 self._event(tx["transaction_id"], "RESTART_RECOVERY", result="READ_UNAVAILABLE")
+                if canonical_path:
+                    self._retain_recovery_lock(tx)
                 results.append({"transaction_id": tx["transaction_id"],
                                 "classification": "READ_UNAVAILABLE", "new_state": "RECOVERY_REQUIRED"})
                 continue
 
             if tx.get("post_hash") and current_hash == tx.get("post_hash"):
-                classification, new_state = "APPLIED_CONFIRMED", "COMMITTED"
+                try:
+                    enf = self.enforcer
+                    attest_verified_commit(enf, tx)
+                    latest = self.mcp.read(canonical_path)
+                    if not isinstance(latest, str) or _sha256(latest) != tx["post_hash"]:
+                        raise ExecutorError("canonical target changed or became unavailable during attestation")
+                    enf.record_audit_event(tx["transaction_id"], "CANONICAL_WRITE_COMMITTED", canonical_path,
+                                           "success", extra={"restart_verified": True})
+                    classification, new_state = "APPLIED_CONFIRMED", "COMMITTED"
+                    self.store.update_transaction(tx["transaction_id"], enforcer_state="COMPLETE")
+                    self._event(tx["transaction_id"], "COMMITTED", result="restart read-back verified; enforcer COMPLETE")
+                except Exception as e:
+                    classification, new_state = "APPLIED_UNATTESTED", "RECOVERY_REQUIRED"
+                    try:
+                        self.store.update_transaction(tx["transaction_id"], enforcer_state=self.enforcer.read_recovery_point(tx["transaction_id"])["status"])
+                    except Exception:
+                        pass
+                    self._event(tx["transaction_id"], "COMMIT_ATTESTATION_FAILED", result=type(e).__name__ + ": " + str(e))
             elif current_hash == tx.get("pre_hash"):
                 classification, new_state = "NOT_APPLIED", "RECOVERY_REQUIRED"
             else:
@@ -817,23 +856,22 @@ class CanonicalExecutor:
             self.store.update_transaction(tx["transaction_id"], state=new_state)
             self._event(tx["transaction_id"], "RESTART_RECOVERY", result=classification)
 
-            # A process kill (SIGKILL) never runs execute_proposal's
-            # `finally: self.store.release_path_lock(...)` -- that lock
-            # row is orphaned in SQLite forever unless something explicitly
-            # clears it. release_path_lock only deletes the row when both
-            # canonical_path AND transaction_id match, so this is always
-            # safe to call here: it clears a lock this crashed transaction
-            # actually held, and is a no-op if the path is unlocked or
-            # held by some other, currently-legitimate transaction.
-            # Discovered via a real SIGKILL experiment (Phase 8.4), not
-            # inspection: without this, path_locks never returns to zero
-            # after a crash and the target path is blocked forever.
-            if canonical_path:
+            if canonical_path and new_state == "COMMITTED":
                 self.store.release_path_lock(canonical_path, tx["transaction_id"])
                 self._event(tx["transaction_id"], "PATH_LOCK_RELEASED_ON_RECOVERY",
-                            result=f"released orphaned lock on {canonical_path}" if
-                            classification != "APPLIED_CONFIRMED" else
-                            f"released lock on {canonical_path} after confirming commit")
+                            result=f"released own lock on {canonical_path} after verified commit")
+            elif canonical_path:
+                self._retain_recovery_lock(tx)
 
             results.append({"transaction_id": tx["transaction_id"], "classification": classification, "new_state": new_state})
         return results
+
+    def _retain_recovery_lock(self, tx):
+        path, tid = tx["canonical_path"], tx["transaction_id"]
+        lock = self.store.get_path_lock(path)
+        if lock is None:
+            self.store.acquire_path_lock(path, tid)
+            lock = self.store.get_path_lock(path)
+        self._event(tid, "RECOVERY_PATH_QUARANTINED" if lock and lock["transaction_id"] == tid
+                    else "RECOVERY_PATH_LOCK_CONFLICT", result="unresolved write requires reviewed recovery")
+        return bool(lock and lock["transaction_id"] == tid)

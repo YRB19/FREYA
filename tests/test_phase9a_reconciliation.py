@@ -451,7 +451,7 @@ def test_unreferenced_artifacts_aggregated(e):
     assert len(f) == 1 and f[0].evidence["count"] == 40 and len(f[0].evidence["sample"]) == 5
     assert f[0].severity == "INFO" and r.components["recovery"].status == "HEALTHY"
     assert any(x.category == "RECOVERY_UNEXPECTED_ENTRY" for x in r.findings)
-    assert len(r.findings) == 2  # no per-artifact flood
+    assert len(r.components["recovery"].findings) == 2  # no per-artifact flood
 
 
 @with_env

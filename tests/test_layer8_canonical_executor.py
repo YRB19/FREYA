@@ -367,7 +367,7 @@ def test_write_failure_leaves_recoverable_state():
     proposal = make_proposal()
     persist(store, proposal)
     result = ex.execute_proposal(proposal, mode=MODE_APPLY)
-    check("write failure -> WRITE_FAILED", result["status"] == "WRITE_FAILED")
+    check("unconfirmed write -> RECOVERY_REQUIRED", result["status"] == "RECOVERY_REQUIRED")
     tx = store.get_transaction(result["transaction_id"])
     check("pre_hash recorded despite write failure", tx["pre_hash"] is not None)
 
@@ -407,14 +407,8 @@ def test_restart_detects_incomplete_transaction():
     check("crashed transaction is never silently marked COMMITTED", tx["state"] != "COMMITTED")
 
 
-def test_restart_recovery_releases_orphaned_path_lock():
-    """Phase 8.4: a real SIGKILL mid-transaction never runs
-    execute_proposal's `finally: release_path_lock(...)` -- discovered via
-    a real process-kill experiment, not inspection. Without this, a
-    crashed transaction leaves its path permanently locked. Restart
-    recovery must release any lock the crashed transaction itself held,
-    for every classification (NOT_APPLIED, AMBIGUOUS, and even the
-    APPLIED_CONFIRMED case, where the lock is equally stale)."""
+def test_restart_recovery_retains_unresolved_path_lock():
+    """An unresolved crash retains quarantine until explicit resolution."""
     store = make_store()
     mcp = FakeMcpAdapter(initial={TEST_PATH: "## Notes\nExisting content.\n"})
     ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
@@ -425,7 +419,7 @@ def test_restart_recovery_releases_orphaned_path_lock():
     assert store.acquire_path_lock(TEST_PATH, "tx-crashed-locked")
     check("lock is held before recovery", store.get_path_lock(TEST_PATH) is not None)
     ex.recover_incomplete_transactions()
-    check("orphaned path lock is released by restart recovery", store.get_path_lock(TEST_PATH) is None)
+    check("unresolved crash retains its own path lock", store.get_path_lock(TEST_PATH)["transaction_id"] == "tx-crashed-locked")
 
 
 def test_restart_recovery_does_not_release_a_different_transactions_lock():
@@ -860,7 +854,7 @@ def _assert_rollback_not_reported_as_success(label, ex, store, result, status, e
     check(f"{label}: transactions.enforcer_state mirrors manifest", tx["enforcer_state"] == manifest["status"])
     check(f"{label}: recovery artifact remains for manual recovery",
           (Path(ex.enforcer.RECOVERY_ROOT) / tx_id / "manifest.json").exists())
-    check(f"{label}: path lock released", _lock_rows(store) == 0)
+    check(f"{label}: unresolved rollback retains its path lock", _lock_rows(store) == 1)
 
 
 def test_rollback_delete_failure_is_not_reported_as_restored():
@@ -1187,7 +1181,7 @@ if __name__ == "__main__":
     test_write_failure_leaves_recoverable_state()
     test_verification_failure_triggers_rollback_and_restores_exact_state()
     test_restart_detects_incomplete_transaction()
-    test_restart_recovery_releases_orphaned_path_lock()
+    test_restart_recovery_retains_unresolved_path_lock()
     test_restart_recovery_does_not_release_a_different_transactions_lock()
     test_duplicate_execution_idempotent()
     test_concurrent_same_path_prevented()
