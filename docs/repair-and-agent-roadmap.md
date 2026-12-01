@@ -51,10 +51,12 @@ invalidation. External repository watching, project migration and new enforcer
 write scopes remain open. G3 now has an
 [explicit structured-conversation path](structured-conversations.md) preserving
 roles, timestamps, quotes/replies and source locations, with operator confirmation
-of direct user decisions into separately reviewed plans. Original-provider export
-conversion and source-linked project retrieval/overview remain open, as do
-G4–G5. No production registration, chat confirmation or canonical write was made
-by these rollouts.
+of direct user decisions into separately reviewed plans. [Source-linked project
+context](project-context.md) now provides a read-only inventory and literal cached
+evidence search, including recorded operator statements and optional bounded
+source hash checks. Original-provider export conversion, richer retrieval and
+G4–G5 remain open. No production registration, chat confirmation or canonical write
+was made by these rollouts.
 
 ## Repair sequence
 
@@ -89,6 +91,24 @@ With focused development and working model/chat access, a useful project-assista
 - [x] Close R6–R7 and review the extraction trial.
 - [ ] Complete the review and operational integration gate.
 - [ ] Demonstrate milestones 1–4 in sequence.
+
+### Source-linked retrieval validation — 1 December
+
+The project-assistant CLI can now connect processed documents and native chat
+blocks to recorded operator statements and separately reviewed plans. An isolated
+onboarding → document/chat ingestion → user decision confirmation → independent
+plan acceptance → source-linked retrieval trial passed; revocation removed the
+recorded statement, without execution or canonical writes. A 300-message search
+took about 26 ms locally. Thirty production overview-plus-search pairs across
+three built-in projects averaged about 10 ms (maximum 14 ms); source, plan, graph,
+review and execution table fingerprints were unchanged. These are local warm
+cache measurements, not a general performance guarantee. All **623 pytest tests**
+and the existing eight standalone suites pass. Evidence: [validation report](/Users/yoboxo/freya_backups/project_retrieval_20261201/validation.json).
+
+This implements a deterministic retrieval slice of milestone 1; it does not close
+the general project controller, provider converter, fresh-install/CI gate or
+long-running task milestones. Cached statements and recorded ACCEPT decisions are
+explicitly not live execution authorization. Production remains PLAN_ONLY.
 
 ### First repair batch validation
 

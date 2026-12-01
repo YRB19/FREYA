@@ -3,6 +3,26 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+## Source-linked project context — 1 December 2026
+
+Use [project context](docs/project-context.md) to inspect a project's source
+inventory and search cached document claims, chat blocks, unresolved candidates
+and recorded operator statements. Results carry source hashes and native chat
+JSON pointers. Optional bounded source verification checks current bytes;
+canonical/review freshness still requires live review. The CLI uses read-only
+SQLite, with no model, MCP or canonical writes.
+
+```sh
+python -m freya.context_cli overview UsageOS
+python -m freya.context_cli search UsageOS PostgreSQL --kind operator_statement
+```
+
+Validation: **623 pytest tests and eight standalone suites pass**, including an isolated project/document/chat/confirmation/independent
+approval/retrieval flow, revocation, and a 300-message search. Read-only production
+queries preserved all source, plan, graph, review and execution records. FREYA
+remains PLAN_ONLY; provider export conversion and the Claude controller are still
+future work.
+
 ## Structured conversation evidence — 1 December 2026
 
 Use [structured conversations](docs/structured-conversations.md) to retain roles,
