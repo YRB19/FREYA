@@ -6,8 +6,9 @@ It runs separately from the watcher. The daemon remains PLAN_ONLY.
 
 The supported task has three fixed tool contracts: bounded project evidence
 retrieval, creation of one new brief, and independent verification. This is the
-first working action/verification slice; general tool selection, terminal
-profiles and service actions remain future work.
+first working action/verification slice. A separate [bounded JSON terminal
+profile](terminal-checks.md) now validates explicitly registered repository files;
+general tool selection and service actions remain future work.
 
 ## Prepare, inspect and run
 

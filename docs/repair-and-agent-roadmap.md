@@ -98,6 +98,31 @@ With focused development and working model/chat access, a useful project-assista
 - [x] Demonstrate milestone 2's first create-only file task with independent verification and recovery.
 - [ ] Demonstrate milestones 2–4 in sequence.
 
+### First bounded terminal task (milestone-2 slice) — 1 December
+
+The [fixed JSON terminal profile](terminal-checks.md) validates explicitly selected
+files under accepted repository associations. Immutable plans bind source/catalog
+snapshots, repository/file identities, interpreter and worker hashes, tool schemas
+and resource ceilings. A subprocess receives only selected bytes through bounded
+pipes, a minimal environment and an inherited task lease. Independent parent
+decoding, fresh source checks and owned report read-back gate success. Invalid
+JSON retains a verified FAILED diagnostic report; replay never starts another
+process. Interrupted work requires explicit recovery, preserving unknown or
+changed artifacts. No source edit, model call or canonical operation is available.
+
+**844 pytest tests and eight standalone suites pass**, including 60 new terminal
+regressions. A fresh Python 3.14 installation passed dependency checks and both
+success/failure CLI flows outside the checkout, including verification and replay;
+source/database fingerprints were unchanged. The installed flow now runs in the
+ten-job Linux/macOS × Python 3.10–3.14 CI matrix. Processing budgets and isolated
+release preparation also pass. OpenCode review returned `provider.quota` (HTTP
+429); local diff review and verified normal Git push are the fallback. Production
+was not redeployed and remains PLAN_ONLY.
+
+This adds one fixed parser contract. General command/service contracts, model
+tool selection and milestone-3 cancellation/resume remain open. It does not run
+project code or provide a general OS sandbox.
+
 ### First verified project task (milestone-2 slice) — 1 December
 
 The [project-brief controller](verified-tasks.md) now has fixed evidence-read,

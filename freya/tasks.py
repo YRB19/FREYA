@@ -77,27 +77,27 @@ def _plan(handle, task_id, expected=None):
     return plan, digest
 
 
-def _events(handle, digest):
+def _events(handle, digest, transitions=TRANSITIONS):
     raw, _ = handle.read("events.jsonl", 64000)
     events = [] if raw is None else [decode(line) for line in raw.splitlines()]
     if not 1 <= len(events) <= 64:
         raise TaskError("INVALID_TASK_JOURNAL")
     for index, event in enumerate(events):
         if (not isinstance(event, dict) or set(event) != {"seq", "state", "plan_hash", "time", "detail"} or
-                event["seq"] != index or event["state"] not in STATES or event["plan_hash"] != digest or
+                event["seq"] != index or event["state"] not in transitions or event["plan_hash"] != digest or
                 not isinstance(event["detail"], dict)):
             raise TaskError("INVALID_TASK_JOURNAL")
     if events[0]["state"] != "PREPARED":
         raise TaskError("INVALID_TASK_JOURNAL")
-    if any(b["state"] not in TRANSITIONS[a["state"]] for a, b in zip(events, events[1:])):
+    if any(b["state"] not in transitions[a["state"]] for a, b in zip(events, events[1:])):
         raise TaskError("INVALID_TASK_JOURNAL_TRANSITION")
     return events
 
 
-def _record(handle, events, digest, state, **detail):
+def _record(handle, events, digest, state, *, transitions=TRANSITIONS, **detail):
     if len(events) >= 64:
         raise TaskError("TASK_JOURNAL_EVENT_LIMIT")
-    if events and state not in TRANSITIONS[events[-1]["state"]]:
+    if events and state not in transitions[events[-1]["state"]]:
         raise TaskError("INVALID_TASK_JOURNAL_TRANSITION")
     event = {"seq": len(events), "state": state, "plan_hash": digest,
              "time": datetime.now(timezone.utc).isoformat(), "detail": detail}

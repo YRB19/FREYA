@@ -81,11 +81,12 @@ def _private(info, *, directory=False):
 
 
 class TaskHandle:
-    def __init__(self, fd):
+    def __init__(self, fd, lease_fd=None):
         self.fd = fd
+        self.lease_fd = lease_fd
 
     def read(self, name, ceiling):
-        if name not in {"plan.json", "events.jsonl", ARTIFACT}:
+        if name not in {"plan.json", "events.jsonl", ARTIFACT, "check.json"}:
             raise TaskError("UNKNOWN_TASK_FILE")
         try:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self.fd)
@@ -100,7 +101,7 @@ class TaskHandle:
             return data, {"device": info.st_dev, "inode": info.st_ino}
 
     def create(self, name, data):
-        ceilings = {"plan.json": MAX_PLAN_BYTES, ARTIFACT: MAX_ARTIFACT_BYTES}
+        ceilings = {"plan.json": MAX_PLAN_BYTES, ARTIFACT: MAX_ARTIFACT_BYTES, "check.json": MAX_ARTIFACT_BYTES}
         if name not in ceilings or not isinstance(data, bytes) or len(data) > ceilings[name]:
             raise TaskError("INVALID_TASK_FILE_OR_BYTE_BUDGET")
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=self.fd)
@@ -211,7 +212,7 @@ class TaskWorkspace:
                     fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     raise TaskError("TASK_BUSY") from None
-                yield TaskHandle(fd)
+                yield TaskHandle(fd, lock_fd)
             finally:
                 if lock_fd is not None:
                     os.close(lock_fd)
