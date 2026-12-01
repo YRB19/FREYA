@@ -3,7 +3,7 @@ import hashlib
 import json
 
 from .classifier import redact_for_extraction
-from .claude import ReasoningError
+from .model_client import ReasoningError
 from .review import _redact
 
 SYSTEM = """You are FREYA's read-only project assistant. Answer only from the supplied

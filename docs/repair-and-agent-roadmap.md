@@ -4,7 +4,7 @@ Baseline: 30 November 2026, commit `d44f55b`.
 
 FREYA's knowledge pipeline is running, but the broader JARVIS goal still needs a project controller, durable tasks, tool execution, and a usable review workflow. Repair the execution and evidence boundaries before building autonomous behavior on them. The daemon stays in PLAN_ONLY during this work.
 
-AI provider preference, confirmed 30 November: use Claude through the Anthropic API when adding model-backed reasoning. Load credentials through local secret configuration such as `ANTHROPIC_API_KEY`; keep credentials out of source, plans, logs and review prompts. Configure the model, token/cost limits, timeouts and retries explicitly. Validate this integration independently before enabling model-directed actions.
+AI provider preference, updated 1 December: use OpenAI through the Responses API for model-backed reasoning, as requested after Anthropic API credit validation failed. Load credentials through local secret configuration such as `OPENAI_API_KEY`; keep credentials out of source, plans, logs and review prompts. Configure the model, token/cost limits, timeouts and retries explicitly. A live read-only OpenAI request now passes independently; model-directed actions remain future work. Anthropic is an explicitly selected alternative with separate credentials and no automatic fallback.
 
 ## Current condition
 
@@ -55,9 +55,9 @@ of direct user decisions into separately reviewed plans. [Source-linked project
 context](project-context.md) now provides a read-only inventory and literal cached
 evidence search, including recorded operator statements and optional bounded
 source hash checks. [Fresh-install/CI validation](runtime-setup.md) now closes G4;
-[Claude reasoning](project-reasoning.md) has an offline-validated read-only path.
-Original-provider export conversion, richer retrieval, live Claude validation and
-G5 remain open. No production registration, chat confirmation or canonical write
+[OpenAI reasoning](project-reasoning.md) has an independently live-validated read-only path.
+Original-provider export conversion, richer retrieval and G5 remain open.
+No production registration, chat confirmation or canonical write
 was made by these rollouts.
 
 ## Repair sequence
@@ -94,7 +94,29 @@ With focused development and working model/chat access, a useful project-assista
 - [ ] Complete the review and operational integration gate.
 - [ ] Demonstrate milestones 1–4 in sequence.
 
-### Claude project-reasoning implementation — 1 December
+### OpenAI provider switch and live validation — 1 December
+
+The user selected OpenAI after an Anthropic token-count request was blocked by
+insufficient API credits. OpenAI is now the default for the explicit reasoning
+CLI. Shared bounded transport retains provider-specific credentials and fixed
+endpoints; recognized billing errors stop without retry, and failures never
+switch providers. OpenAI uses strict structured Responses output, token-count
+preflight, explicit input/output/cost limits, no tools, no stored response and no
+implicit cache writes. Citations still resolve locally.
+
+**715 pytest tests and eight standalone suites pass**, including 36 new OpenAI
+regressions. Live GPT-6 Luna validation used a synthetic recorded-decision fixture:
+848 input / 207 output tokens, 6.357 seconds, estimated $0.0001883 against a $0.02
+command ceiling. The database and source bytes were unchanged; zero canonical
+operations occurred. The key was used only in the test process. See the
+[reasoning guide](project-reasoning.md) and
+[local report](/Users/yoboxo/freya_backups/runtime_reasoning_20261201/openai_live_validation.json).
+The production daemon remains PLAN_ONLY; canonical notes and recovery history
+were untouched. General G5 evaluation and the task controller remain open.
+OpenCode review again returned `provider.quota` (HTTP 429); the diff was reviewed
+locally, with normal Git push and remote verification as the documented fallback.
+
+### Initial Claude project-reasoning implementation — 1 December
 
 An explicit [read-only Claude CLI](project-reasoning.md) now previews bounded,
 redacted, source-hash-checked evidence, then optionally asks Anthropic with a
@@ -102,9 +124,9 @@ configured model, token rates, estimated cost ceiling, timeout and bounded
 rate-rejection retries. Source citations are resolved locally; findings remain
 UNVERIFIED_MODEL_REASONING and grant no approval or execution authority. No tools,
 write-capable store or watcher integration is provided. **679 pytest tests pass**,
-including 52 provider/reasoning regressions. No live provider request was made;
-a rotated key in local secret configuration and explicit model/rate settings are
-required for that independent validation. G5 measurement, export conversion and
+including 52 provider/reasoning regressions. At that checkpoint, no live provider
+request had been made; the later provider switch and live result are recorded
+above. G5 measurement, export conversion and
 the general task controller remain open.
 
 ### Fresh-install validation — 1 December

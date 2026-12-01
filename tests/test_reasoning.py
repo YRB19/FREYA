@@ -255,7 +255,7 @@ def test_cli_explicit_ask_uses_config_and_preserves_read_only_state(env, tmp_pat
         return model
     monkeypatch.setattr(reasoning_cli, "ClaudeClient", create)
     args = ["--db-path", str(env[2].db_path), "--vault-root", str(env[0]), "UsageOS", "Question?",
-            "--query", "PostgreSQL", "--ask", "--config", str(path)]
+            "--query", "PostgreSQL", "--ask", "--config", str(path), "--provider", "anthropic"]
     assert reasoning_cli.main(args) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "MODEL_RESPONSE"
     assert seen == [config()] and len(model.calls) == 1 and fingerprint(env[2]) == before

@@ -8,11 +8,13 @@ clean package installation, shared local configuration, portable enforcer tests
 and dependency diagnostics. Use an explicit supported interpreter; the default
 `python3` on this machine is newer than the supported range.
 
-Use [Claude-backed project reasoning](docs/project-reasoning.md) to preview a
-verified evidence packet, then explicitly ask Claude with local credentials and
+Use [OpenAI-backed project reasoning](docs/project-reasoning.md) to preview a
+verified evidence packet, then explicitly ask OpenAI with local credentials and
 model/token/cost limits. Findings resolve to locally checked source citations;
-all model reasoning remains unverified and read-only. **679 tests pass**; live
-provider validation requires a rotated locally configured API key.
+all model reasoning remains unverified and read-only. **715 tests and eight
+standalone suites pass**. A live GPT-6 Luna test passed with valid citations,
+unchanged synthetic state and an estimated cost of $0.00019. Anthropic remains
+an explicitly selected alternative; there is no automatic provider fallback.
 
 ## Source-linked project context — 1 December 2026
 
@@ -31,7 +33,7 @@ python -m freya.context_cli search UsageOS PostgreSQL --kind operator_statement
 Validation: **623 pytest tests and eight standalone suites pass**, including an isolated project/document/chat/confirmation/independent
 approval/retrieval flow, revocation, and a 300-message search. Read-only production
 queries preserved all source, plan, graph, review and execution records. FREYA
-remains PLAN_ONLY; provider export conversion and the Claude controller are still
+remains PLAN_ONLY; provider export conversion and the task controller are still
 future work.
 
 ## Structured conversation evidence — 1 December 2026
@@ -80,7 +82,7 @@ decision history. Source, plan, graph or canonical changes invalidate approval;
 unavailable reads cannot authorize it. CLI APPLY requires a current accepted
 review. Decisions never write canonical notes or promote unresolved claims.
 The daemon remains PLAN_ONLY. Candidate-level clarification, project onboarding,
-speaker-aware chat ingestion and the Claude-backed controller remain ahead.
+speaker-aware chat ingestion and the task controller remain ahead.
 
 Validation: **474 pytest tests and all eight standalone suites pass**. Review
 commands exercised all 179 latest plans in a copied database; production plans,
@@ -105,7 +107,7 @@ Evidence: `~/freya_backups/evidence_correctness_20261130/trial.json`.
 
 FREYA remains **PLAN_ONLY**. Review decisions, project onboarding, structured
 speaker-aware chat ingestion and the agent controller remain in the roadmap.
-The planned model provider is Claude through the Anthropic API, with credentials
+The default model provider is OpenAI through the Responses API, with credentials
 loaded from local secret configuration rather than source or review packets.
 
 ## Canonical correctness — 30 November 2026
