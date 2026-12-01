@@ -3,6 +3,18 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+## Project onboarding — 1 December 2026
+
+Use [reviewed project onboarding](docs/project-onboarding.md) to associate a new
+project with explicit repository, document and chat paths inside the vault.
+Collision checks, immutable requests and catalog-bound plan freshness prevent
+silent reassignment. Registered chats remain review-only. New project write
+scopes still need enforcer integration; the daemon remains PLAN_ONLY.
+
+Validation: **551 pytest tests and eight standalone suites pass**. A copied-state
+trial reprocessed 174 sources while preserving production state. Its unchanged
+repeat produced zero new plans and zero canonical reads.
+
 ## Candidate clarification — 30 November 2026
 
 Use [candidate decisions](docs/candidate-clarification.md) to clarify, dismiss or

@@ -45,7 +45,12 @@ clarify/dismiss/revoke, derive an immutable plan and review it independently.
 Live snapshot/decision invalidation and reviewed CLI APPLY are available.
 Clarifications are explicit operator Decisions, not automatic implementation
 facts or graph changes. General typed-fact adjudication and accepted structured
-conversation decisions remain open; G2–G5 remain open.
+conversation decisions remain open. G2 now has a
+[reviewed, vault-scoped onboarding workflow](project-onboarding.md), including
+explicit repository/document/chat associations, collision checks and catalog
+invalidation. External repository watching, project migration and new enforcer
+write scopes remain open, as do G3–G5. No production project registration or
+canonical write was made by the onboarding rollout.
 
 ## Repair sequence
 
