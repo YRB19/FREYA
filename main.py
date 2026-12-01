@@ -21,7 +21,7 @@ import freya.pipeline as pipeline
 from freya.canonical_reader import CanonicalReader
 from freya.pipeline import handle_file
 from freya.state_store import FreyaStateStore
-from freya.watcher import FreyaWatcher
+from freya.watcher import FreyaWatcher, MAX_PENDING_PATHS
 
 from freya.config import vault_root, state_db, data_dir
 
@@ -36,9 +36,13 @@ def main() -> None:
     parser.add_argument("--state-db", default=DEFAULT_STATE_DB)
     parser.add_argument("--log-file", default=str(data_dir() / "freya.log"))
     parser.add_argument("--reconcile-once", action="store_true", help="run one reconciliation pass and exit (for testing)")
+    parser.add_argument("--max-pending-paths", type=int, default=MAX_PENDING_PATHS,
+                        help="Debounced path capacity, 1..10000; overflow requires reconciliation")
     parser.add_argument("--canonical-reader", choices=("none", "obsidian"), default="none",
                         help="Read live canonical notes through MCP when planning; never applies proposals")
     args = parser.parse_args()
+    if not 1 <= args.max_pending_paths <= 10000:
+        parser.error("--max-pending-paths must be 1..10000")
     if not Path(args.root).is_dir():
         parser.error(f"vault root is not a directory: {args.root}")
 
@@ -66,7 +70,7 @@ def main() -> None:
             store.set_status(rel, "FAILED", last_error=str(e),
                               retry_count=(store.get(rel).retry_count + 1 if store.get(rel) else 1))
 
-    watcher = FreyaWatcher(args.root, store, on_ready=on_ready)
+    watcher = FreyaWatcher(args.root, store, on_ready=on_ready, max_pending=args.max_pending_paths)
 
     if args.reconcile_once:
         summary = watcher.reconcile()

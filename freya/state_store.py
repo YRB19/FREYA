@@ -420,11 +420,19 @@ class FreyaStateStore:
 
         from .projects import registry_hash
         from .conversations import is_conversation_path, PARSER_VERSION
+        from .knowledge_extractor import EXTRACTOR_VERSION
         conversation_current = (not is_conversation_path(path) or
                                 (existing.extracted_knowledge or {}).get("conversation_parser_version") == PARSER_VERSION)
-        if (existing.content_hash == content_hash and existing.status in ("VERIFIED", "IGNORED")
+        extraction_current = existing.extraction_version in (None, EXTRACTOR_VERSION)
+        review_cached = (existing.status == "NEEDS_REVIEW" and
+                         existing.extraction_status in ("COMPLETE", "NEEDS_REVIEW") and
+                         existing.extraction_version == EXTRACTOR_VERSION and
+                         existing.extracted_content_hash == content_hash and bool(content_hash))
+        if (existing.content_hash == content_hash and
+                (existing.status in ("VERIFIED", "IGNORED") or review_cached) and extraction_current
                 and existing.processing_registry_hash == registry_hash(self) and conversation_current):
-            # Same bytes, already terminally handled. Do nothing.
+            # Completed extraction awaiting a human is also reusable. This
+            # preserves NEEDS_REVIEW and its decisions rather than re-planning.
             existing.last_seen_ts = now
             self._upsert(existing, fields=("last_seen_ts",))
             return existing, False

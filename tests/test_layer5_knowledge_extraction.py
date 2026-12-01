@@ -219,15 +219,10 @@ def test_pipeline_unchanged_file_no_duplicate_extraction():
     first = store.get(rel)
     assert first.extraction_status == "COMPLETE"
 
-    # Re-settle with identical bytes (simulates a reconcile pass re-touching
-    # it). Layer 5 leaves status at NEEDS_REVIEW (not VERIFIED/IGNORED,
-    # since no canonical write has happened), so the Layer 1-4 touch_seen
-    # gate does NOT short-circuit this on its own — changed=True is
-    # expected here. The dedup guarantee for Layer 5 specifically lives at
-    # the extraction level (extraction_status + extracted_content_hash),
-    # asserted below via the audit trail.
+    # Reconciliation now reuses completed extraction awaiting human review.
+    # A direct pipeline invocation retains its own extraction-level gate too.
     rec2, changed2 = store.touch_seen(rel, h)
-    assert changed2 is True
+    assert changed2 is False and rec2.status == "NEEDS_REVIEW"
     handle_file(f, rel, "changed", store)
     second = store.get(rel)
     audit = store.why(rel)
