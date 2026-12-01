@@ -56,8 +56,10 @@ suggestion into a user decision, change a graph claim or rewrite a proposal.
 Use [candidate clarification](candidate-clarification.md) to dismiss candidates
 or provide explicit operator statements, then derive a new plan for separate
 inspection/acceptance. Original claims are not relabeled as implementation
-evidence. General typed-fact adjudication and attributable decisions from
-structured chats remain future work.
+evidence. Directly stated user decisions in the explicit conversation format
+can use [structured confirmation](structured-conversations.md), followed by
+independent derived-plan approval. General typed-fact adjudication and original
+provider export conversion remain future work.
 
 ## Execution boundary
 

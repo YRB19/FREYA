@@ -3,6 +3,19 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+## Structured conversation evidence — 1 December 2026
+
+Use [structured conversations](docs/structured-conversations.md) to retain roles,
+timestamps, reply/quote links and exact source locations. Operators can confirm
+direct user decisions and derive a separately reviewed Decisions plan; assistant
+output and terse replies stay review-only. This explicit format does not convert
+unlabeled provider exports or grant new write authority. FREYA remains PLAN_ONLY.
+
+Validation: **609 pytest tests and eight standalone suites pass**. A copied-state
+trial exercised 270 messages and 20 user confirmations; 171 unchanged prose
+sources needed no new plans or canonical reads. A large-line secret-scanner
+performance defect was also fixed.
+
 ## Project onboarding — 1 December 2026
 
 Use [reviewed project onboarding](docs/project-onboarding.md) to associate a new

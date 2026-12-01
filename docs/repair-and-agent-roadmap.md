@@ -44,13 +44,17 @@ G1 operator workflows now include [plan review](review-workflow.md) and
 clarify/dismiss/revoke, derive an immutable plan and review it independently.
 Live snapshot/decision invalidation and reviewed CLI APPLY are available.
 Clarifications are explicit operator Decisions, not automatic implementation
-facts or graph changes. General typed-fact adjudication and accepted structured
-conversation decisions remain open. G2 now has a
+facts or graph changes. General typed-fact adjudication remains open. G2 now has a
 [reviewed, vault-scoped onboarding workflow](project-onboarding.md), including
 explicit repository/document/chat associations, collision checks and catalog
 invalidation. External repository watching, project migration and new enforcer
-write scopes remain open, as do G3–G5. No production project registration or
-canonical write was made by the onboarding rollout.
+write scopes remain open. G3 now has an
+[explicit structured-conversation path](structured-conversations.md) preserving
+roles, timestamps, quotes/replies and source locations, with operator confirmation
+of direct user decisions into separately reviewed plans. Original-provider export
+conversion and source-linked project retrieval/overview remain open, as do
+G4–G5. No production registration, chat confirmation or canonical write was made
+by these rollouts.
 
 ## Repair sequence
 

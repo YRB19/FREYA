@@ -107,7 +107,7 @@ their existing reviewed execution requirements, writer-ownership restriction and
 isolated integration gate.
 
 This is G2's vault-scoped onboarding foundation. Watching repositories outside
-the vault, importing structured conversations, retrieval/overview commands,
+the vault, converting original provider conversations, retrieval/overview commands,
 renaming/migration, UI and integration of new project write scopes remain open.
 Claude orchestration follows those source/authority boundaries; no model API is
 called by this batch.

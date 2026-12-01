@@ -1,6 +1,9 @@
 # Candidate clarification and derived plans
 
 Unresolved extraction is evidence to inspect, not a statement of user intent.
+For a directly stated decision in the explicit conversation format, use
+[structured confirmation](structured-conversations.md); it still requires a
+separate operator decision and independent derived-plan approval.
 This workflow records an explicit operator response to an individual candidate:
 
 - **DISMISS** excludes it from a derived plan. It does not delete source text,
@@ -89,7 +92,7 @@ decisions and writes are not atomic with MCP, so coordinated writer ownership
 and the isolated integration gate remain necessary for production APPLY.
 
 This adds explicit operator decisions about ambiguous candidates. General
-typed-fact adjudication, structured speaker/acceptance ingestion, automatic
+typed-fact adjudication, original-provider conversation conversion, automatic
 project onboarding and the Claude controller remain separate roadmap work.
 
 ## Validation — 30 November 2026
