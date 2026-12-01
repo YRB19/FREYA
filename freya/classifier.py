@@ -113,7 +113,7 @@ _SECRET_PATTERNS = [
     ("generic_api_key", re.compile(r"(?i)\b(api[_-]?key|secret|token)\s*[:=]\s*(?:['\"][A-Za-z0-9_.\-]{16,}['\"]|[A-Za-z0-9_.\-]{16,})")),
     ("private_key_block", re.compile(r"-----BEGIN (RSA|EC|OPENSSH|PGP) PRIVATE KEY-----")),
     ("bearer_token", re.compile(r"(?i)bearer\s+[A-Za-z0-9_\-\.]{20,}")),
-    ("basic_auth_url", re.compile(r"[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/]+:[^\s@/]+@")),
+    ("basic_auth_url", re.compile(r"(?<![A-Za-z0-9+.-])[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/]+:[^\s@/]+@")),
     ("provider_api_key", re.compile(r"\bsk-[A-Za-z0-9_\-]{20,}")),
 ]
 
