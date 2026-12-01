@@ -7,16 +7,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Hosted ARM capacity cancelled queued jobs before runner assignment.
+        # ARM application validation is recorded in docs/terminal-checks.md.
+        os: [ubuntu-latest, macos-26-intel]
         python: ['3.10', '3.11', '3.12', '3.13', '3.14']
-        include:
-          # ARM capacity cancelled this job before a runner was assigned.
-          # Retain ARM on 3.10–3.13 and exercise Intel on the same macOS release.
-          - os: macos-latest
-            python: '3.14'
-            runner: macos-26-intel
-    name: test (${{ matrix.runner || matrix.os }}, ${{ matrix.python }})
-    runs-on: ${{ matrix.runner || matrix.os }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

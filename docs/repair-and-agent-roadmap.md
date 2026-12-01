@@ -120,9 +120,12 @@ release preparation also pass. OpenCode review returned `provider.quota` (HTTP
 was not redeployed and remains PLAN_ONLY.
 
 Hosted ARM capacity cancelled the Python 3.14 macOS job before any test step.
-After its targeted retry stalled, that entry moved to standard macOS 26 Intel;
-the other four macOS entries retain ARM, with local ARM Python 3.14 validation.
-The ten-job check scope is preserved; this is an infrastructure adjustment.
+Its Intel replacement passed, but a later Python 3.10 ARM job was cancelled for
+the same reason. The ten-job Linux/macOS matrix now uses standard macOS 26 Intel
+for Python 3.10–3.14. Preceding runs passed ARM Python 3.10–3.13 on the same
+application code; the local ARM Python 3.14 trial also passed. Restore hosted ARM
+coverage when capacity returns. This preserves check scope without depending on
+the unavailable runner pool.
 
 This adds one fixed parser contract. General command/service contracts, model
 tool selection and milestone-3 cancellation/resume remain open. It does not run

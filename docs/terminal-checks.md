@@ -141,9 +141,12 @@ success and failure flows outside the checkout on all ten Linux/macOS × Python
 
 Hosted ARM capacity cancelled the initial Python 3.14 macOS job before assigning
 a runner; its retry also remained queued while the other nine checks passed.
-That matrix entry now uses the standard `macos-26-intel` runner, retaining ARM
-coverage on Python 3.10–3.13 plus the successful local ARM Python 3.14 trial.
-The ten checks and supported OS/interpreter scope are unchanged. See
+Moving that entry to Intel passed, but the subsequent run lost its Python 3.10
+ARM job to the same capacity failure. The ten-job matrix now uses Linux and
+standard `macos-26-intel` across Python 3.10–3.14. No checks were removed.
+ARM Python 3.10–3.13 passed in the preceding runs on the same application code,
+and the local ARM Python 3.14 fresh-install trial passed. Restore hosted ARM
+coverage once its runner pool is available. See
 [GitHub's runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 
 The fresh Python 3.14 installation passed dependency checks. Its installed CLI
