@@ -8,6 +8,7 @@ from .canonical_planner import plan_fact
 from .canonical_executor import CanonicalExecutor, ExecutorError
 from .review import ReviewError, _digest, _json, _redact
 from .projects import ProjectCatalog
+from .conversations import conversation_candidates
 
 
 def latest_decisions(store, review_id):
@@ -121,6 +122,23 @@ class CandidateService:
         return {"decision_id": decision_id, "replayed": False,
                 "effect": "Recorded only; derive and review a new plan before any write."}
 
+    def confirm(self, review_id, candidate_id, *, reviewer, reason):
+        _, plan, candidates = self._current(review_id)
+        item = candidates.get(candidate_id)
+        if not item or not item.get("confirmation_eligible") or not item.get("decision_statement"):
+            raise ReviewError("only a directly stated structured user decision can be confirmed; clarify other evidence explicitly")
+        record = self.store.get(plan["input_snapshot"]["source_file"])
+        model = (record.extracted_knowledge or {}).get("conversation") if record else None
+        try:
+            regenerated = conversation_candidates(item["entity"], model)
+        except (KeyError, TypeError, ValueError):
+            raise ReviewError("structured source evidence is unavailable") from None
+        original = {k: v for k, v in item.items() if k not in {"candidate_id", "proposal_id"}}
+        if original not in regenerated:
+            raise ReviewError("candidate does not match the structured source evidence")
+        return self.decide(review_id, candidate_id, "CLARIFY", reviewer=reviewer, reason=reason,
+                           statement=item["decision_statement"])
+
     def history(self, review_id):
         self._root(review_id)
         return _redact([dict(r) for r in self.store._conn.execute(
@@ -169,9 +187,11 @@ class CandidateService:
             if decision["action"] != "CLARIFY":
                 continue
             item = candidates[cid]
+            confirmed = bool(item.get("confirmation_eligible") and item.get("decision_statement") == decision["statement"])
             # This is a new operator decision, not a reclassification of AI
             # output as implementation evidence. No relationship inference.
-            fact = {"fact_type": "DECISION", "subject": item["entity"], "predicate": "OPERATOR_CLARIFICATION",
+            fact = {"fact_type": "DECISION", "subject": item["entity"],
+                    "predicate": "CONFIRMED_USER_DECISION" if confirmed else "OPERATOR_CLARIFICATION",
                     "object": decision["statement"], "source_excerpt": decision["statement"],
                     "temporal_status": "DECIDED", "evidence_type": "USER_ACCEPTANCE", "confidence": "HIGH"}
             def read(path):
@@ -193,6 +213,12 @@ class CandidateService:
             proposal["provenance"]["candidate_decisions"] = [{"candidate_id": cid,
                 "decision_id": decision["id"], "reviewer": decision["reviewer"],
                 "original_excerpt": item.get("source_excerpt", "")}]
+            if item.get("conversation_evidence"):
+                link = {"conversation_evidence": item["conversation_evidence"],
+                        "operator_confirmed_source_statement": confirmed,
+                        "source_roles_authenticated": False}
+                proposal["provenance"].update(link)
+                proposal["provenance"]["candidate_decisions"][0].update(link)
             proposals.append(proposal)
         # Equal statements produce one proposal; lineage still binds every
         # candidate decision, including independent dismissals/revocations.

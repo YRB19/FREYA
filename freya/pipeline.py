@@ -27,6 +27,7 @@ from .relationship_engine import (
 from .canonical_planner import build_plan
 from .state_store import FreyaStateStore
 from .projects import ProjectCatalog, confined_path
+from .conversations import is_conversation_path, PARSER_VERSION, MAX_BYTES
 
 log = logging.getLogger("freya.pipeline")
 
@@ -59,10 +60,14 @@ def _read_content_if_safe(abspath: Path, category: str) -> str | None:
     if category not in _READABLE_CATEGORIES:
         return None
     try:
+        if is_conversation_path(abspath.name):
+            with abspath.open("rb") as source:
+                data = source.read(MAX_BYTES + 1)
+            return data.decode("utf-8") if len(data) <= MAX_BYTES else None
         if abspath.stat().st_size > _MAX_CONTENT_BYTES:
             return None
         return abspath.read_text(errors="ignore")
-    except OSError:
+    except (OSError, UnicodeError):
         return None
 
 
@@ -82,10 +87,13 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     registry_changed = old_knowledge.get("project_registry_hash") != catalog.hash
     binding = catalog.binding(rel)
     source_kind = binding[1]["kind"] if binding else None
+    native_chat = is_conversation_path(rel)
+    conversation_current = old_knowledge.get("conversation_parser_version") == (PARSER_VERSION if native_chat else None)
     if (existing.extraction_status in {"COMPLETE", "NEEDS_REVIEW"}
             and existing.extraction_version == EXTRACTOR_VERSION
             and existing.extracted_content_hash == content_hash
             and not registry_changed
+            and conversation_current
             and content_hash):
         store.audit(rel, existing.entity, "extraction_skipped_unchanged",
                     {"content_hash": content_hash})
@@ -103,7 +111,9 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     escalation_packet = None
     overall_status = "COMPLETE"
     confidences = []
-    upgrading = registry_changed or (existing.extraction_version is not None and existing.extraction_version != EXTRACTOR_VERSION)
+    upgrading = (registry_changed or not conversation_current or
+                 (existing.extraction_version is not None and existing.extraction_version != EXTRACTOR_VERSION))
+    conversation = None
 
     for entity in entities:
         # A rule upgrade must rebuild this source's full plan; old ledger
@@ -120,7 +130,8 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
         observations = (extract_knowledge(
             entity, rel, content_hash or "", content, category,
             source_kind=source_kind,
-        ).facts if known_fps else result.facts)
+        ).facts if known_fps and not native_chat else result.facts)
+        conversation = result.conversation or conversation
         observed_facts.extend(observations)
         new_fps = [f["fp"] for f in result.facts]
         if new_fps:
@@ -157,6 +168,9 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     if catalog.hash is not None:
         extracted_knowledge["project_registry_hash"] = catalog.hash
         extracted_knowledge["source_kind"] = source_kind
+    if native_chat:
+        extracted_knowledge["conversation_parser_version"] = PARSER_VERSION
+        extracted_knowledge["conversation"] = conversation
 
     store.set_extraction_result(
         rel,
@@ -266,6 +280,8 @@ def _run_canonical_planner(rel: str, entities: list[str], facts: list[dict],
                       origin="PRODUCTION", review_candidates=review_candidates, canonical_targets=catalog.targets)
     if catalog.hash is not None:
         plan["input_snapshot"]["project_registry_hash"] = catalog.hash
+    if is_conversation_path(rel):
+        plan["input_snapshot"]["conversation_parser_version"] = PARSER_VERSION
     store.record_plan(plan, source_file=rel)
     store.record_proposals(plan["proposals"], plan_id=plan_id)
 
@@ -308,7 +324,9 @@ def _handle_file(abspath, rel, event_kind, store, catalog):
         store.audit(rel, None, "secret_file_skipped", {})
         return
 
-    secret_hits = scan_for_secrets(abspath)
+    # Structured chats are decoded and redacted field by field. Scanning the
+    # raw JSON again misses escaped credentials and duplicates file I/O.
+    secret_hits = [] if is_conversation_path(rel) else scan_for_secrets(abspath)
     if secret_hits:
         store.audit(rel, None, "secrets_detected_inline", {"count": len(secret_hits), "lines": [h[0] for h in secret_hits]})
         # Not an auto-ignore: a code file CAN contain a hardcoded key and still
@@ -318,13 +336,15 @@ def _handle_file(abspath, rel, event_kind, store, catalog):
 
     # --- Layer 4: entity resolution -------------------------------------
     content = _read_content_if_safe(abspath, cls.category)
-    if secret_hits:
+    if secret_hits and not is_conversation_path(rel):
         # Never let secret-shaped substrings ride along into entity-resolution
         # evidence strings (which land in the audit log).
         from .classifier import redact_for_extraction
         content = redact_for_extraction(content) if content else content
 
-    result = catalog.resolve(rel, content=content)
+    # Conversation bodies cannot establish ownership or leak JSON-escaped
+    # credentials into content-alias evidence before decoding/redaction.
+    result = catalog.resolve(rel, content=None if is_conversation_path(rel) else content)
 
     if result.status == "RESOLVED":
         store.set_entity_resolution(

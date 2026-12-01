@@ -16,6 +16,7 @@ from .knowledge_extractor import EXTRACTOR_VERSION
 from .markdown_sections import section_parts, SectionError
 from .state_store import hash_file
 from .projects import ProjectCatalog, ProjectError
+from .conversations import is_conversation_path, PARSER_VERSION, plan_conversation_current
 
 
 class ReviewError(ValueError):
@@ -114,6 +115,8 @@ class ReviewService:
             issues.append("NONPRODUCTION_PLAN")
         if plan.get("input_snapshot", {}).get("extractor_version") != EXTRACTOR_VERSION:
             issues.append("OUTDATED_OR_MISSING_EXTRACTOR_VERSION")
+        if not plan_conversation_current(self.store, plan):
+            issues.append("OUTDATED_OR_MISSING_CONVERSATION_PARSER_VERSION")
         source = row["source_file"]
         latest = self.store._conn.execute(
             "SELECT plan_id FROM plans WHERE source_file IS ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
@@ -163,6 +166,18 @@ class ReviewService:
             if (not record or not digest or record.content_hash != digest or
                     record.extracted_content_hash != digest or record.extraction_version != EXTRACTOR_VERSION):
                 issues.append("SOURCE_NOT_CURRENT:" + rel)
+            if is_conversation_path(rel):
+                knowledge = (record.extracted_knowledge or {}) if record else {}
+                model = knowledge.get("conversation")
+                version = knowledge.get("conversation_parser_version")
+                source_context[rel].update(conversation_parser_version=version,
+                    conversation_model_hash=_digest(model) if isinstance(model, dict) else None)
+                if type(version) is not int or version != PARSER_VERSION:
+                    issues.append("SOURCE_CONVERSATION_PARSER_NOT_CURRENT:" + rel)
+                if (not isinstance(model, dict) or model.get("status") != "VALID" or
+                        type(model.get("parser_version")) is not int or model.get("parser_version") != PARSER_VERSION or
+                        model.get("source_file") != rel or model.get("source_hash") != digest):
+                    issues.append("STRUCTURED_CONVERSATION_INVALID_OR_UNBOUND:" + rel)
         canonical = {}
         for path in sorted({p.get("canonical_path") for p in plan.get("proposals", []) if p.get("canonical_path")}):
             if (not _relative(path) or PurePosixPath(path).parts[0] != "Notion" or

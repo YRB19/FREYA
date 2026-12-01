@@ -419,8 +419,11 @@ class FreyaStateStore:
             return rec, True
 
         from .projects import registry_hash
+        from .conversations import is_conversation_path, PARSER_VERSION
+        conversation_current = (not is_conversation_path(path) or
+                                (existing.extracted_knowledge or {}).get("conversation_parser_version") == PARSER_VERSION)
         if (existing.content_hash == content_hash and existing.status in ("VERIFIED", "IGNORED")
-                and existing.processing_registry_hash == registry_hash(self)):
+                and existing.processing_registry_hash == registry_hash(self) and conversation_current):
             # Same bytes, already terminally handled. Do nothing.
             existing.last_seen_ts = now
             self._upsert(existing, fields=("last_seen_ts",))
@@ -831,8 +834,9 @@ class FreyaStateStore:
         after their source has been re-extracted with newer rules.
         """
         from .projects import plan_registry_current
+        from .conversations import plan_conversation_current
         plan = self.get_plan(plan_id) if plan_id else None
-        if plan and not plan_registry_current(self, plan):
+        if plan and (not plan_registry_current(self, plan) or not plan_conversation_current(self, plan)):
             return True
         with self._cursor() as cur:
             row = cur.execute(

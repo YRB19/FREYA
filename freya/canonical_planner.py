@@ -172,8 +172,14 @@ class ChangeProposal:
         return asdict(self)
 
 
-def _redact(text: str) -> str:
-    return redact_for_extraction(text) if text else text
+def _redact(value):
+    if isinstance(value, str):
+        return redact_for_extraction(value)
+    if isinstance(value, list):
+        return [_redact(v) for v in value]
+    if isinstance(value, dict):
+        return {_redact(k): _redact(v) for k, v in value.items()}
+    return value
 
 
 def _build_provenance(source_file: str, evidence_type: Optional[str], temporal_status: str,
@@ -466,6 +472,10 @@ def build_plan(
     review_groups: dict[str, dict[tuple, dict]] = {}
     for candidate in review_candidates or []:
         key = tuple(candidate[k] for k in ("reason", "predicate", "object", "source_excerpt"))
+        if candidate.get("conversation_evidence"):
+            evidence = candidate["conversation_evidence"]
+            key += (evidence["conversation_id"], evidence["message_id"],
+                    evidence["source_location"]["json_pointer"], evidence["source_location"]["source_hash"])
         review_groups.setdefault(candidate["entity"], {})[key] = candidate
     for entity, group in review_groups.items():
         candidates = [{k: _redact(v) for k, v in c.items()} for c in group.values()]

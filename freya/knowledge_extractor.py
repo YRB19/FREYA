@@ -41,6 +41,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .classifier import is_historical_path, redact_for_extraction
+from .conversations import (is_conversation_path, parse_conversation, conversation_candidates,
+                            ConversationError, PARSER_VERSION)
 
 EXTRACTOR_VERSION = 3
 
@@ -171,6 +173,7 @@ class ExtractionResult:
     new_fact_count: int = 0
     duplicate_fact_count: int = 0
     extractor_version: int = EXTRACTOR_VERSION
+    conversation: Optional[dict] = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -613,6 +616,18 @@ def extract_knowledge(
     content it's given.
     """
     known_fingerprints = known_fingerprints or set()
+    if is_conversation_path(rel_path):
+        try:
+            conversation = parse_conversation(content, rel_path, content_hash)
+            reviews = conversation_candidates(entity, conversation)
+        except ConversationError as exc:
+            conversation = {"status": "INVALID", "parser_version": PARSER_VERSION, "issue": str(exc)}
+            reviews = [{"entity": entity, "predicate": "UNKNOWN_STATUS", "object": "Invalid structured conversation",
+                        "source_excerpt": "", "reason": "INVALID_STRUCTURED_CONVERSATION"}]
+        return ExtractionResult(entity=entity, source_path=rel_path, source_hash=content_hash,
+            review_candidates=reviews, status="NEEDS_REVIEW" if reviews else "COMPLETE", conversation=conversation,
+            escalation={"status": "NEEDS_REVIEW", "reason": "STRUCTURED_CONVERSATION_REVIEW",
+                        "entity": entity, "sources": [rel_path], "candidates": reviews} if reviews else None)
     safe_content = redact_for_extraction(content) if content else ""
     reviews: list[dict] = []
 

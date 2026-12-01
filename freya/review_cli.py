@@ -36,7 +36,7 @@ def main(argv=None):
     candidates.add_argument("--limit", type=int, default=50)
     candidates.add_argument("--offset", type=int, default=0)
     candidates.add_argument("--undecided", action="store_true")
-    for name in ("clarify", "dismiss", "candidate-revoke"):
+    for name in ("clarify", "confirm", "dismiss", "candidate-revoke"):
         command = commands.add_parser(name, help="Record a candidate decision; never applies changes")
         command.add_argument("review_id")
         command.add_argument("candidate_id")
@@ -77,6 +77,8 @@ def main(argv=None):
             result = candidate_service.history(args.review_id)
         elif args.command == "replan":
             result = candidate_service.replan(args.review_id)
+        elif args.command == "confirm":
+            result = candidate_service.confirm(args.review_id, args.candidate_id, reviewer=args.reviewer, reason=args.reason)
         elif args.command in {"clarify", "dismiss", "candidate-revoke"}:
             statement = None
             if args.command == "clarify":
