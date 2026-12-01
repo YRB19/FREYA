@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Measured processing budgets — 1 December 2026
+
+[Processing benchmarks](docs/processing-budgets.md) now cover three synthetic
+projects and explicit read-only production retrieval. Unchanged extraction
+awaiting review is reused without changing decisions or plans. The watcher uses
+one debounce worker with a bounded pending-path map and visible overflow recovery.
+Local extraction reuse was **150/150**; verified real-project search p95 was
+**19.425 ms** with zero operation failures and an unchanged database fingerprint.
+**744 tests and eight standalone suites pass**. CI enforces the pilot latency
+budgets. This batch is not deployed; the live daemon remains PLAN_ONLY.
+
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 

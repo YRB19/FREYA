@@ -56,7 +56,9 @@ context](project-context.md) now provides a read-only inventory and literal cach
 evidence search, including recorded operator statements and optional bounded
 source hash checks. [Fresh-install/CI validation](runtime-setup.md) now closes G4;
 [OpenAI reasoning](project-reasoning.md) has an independently live-validated read-only path.
-Original-provider export conversion, richer retrieval and G5 remain open.
+G5 now has [measured pilot budgets](processing-budgets.md), a bounded application
+debounce queue and extraction reuse while awaiting review. Original-provider
+export conversion, richer retrieval and larger/longer performance trials remain open.
 No production registration, chat confirmation or canonical write
 was made by these rollouts.
 
@@ -91,8 +93,39 @@ With focused development and working model/chat access, a useful project-assista
 - [x] Close R1–R3 and publish validation results.
 - [x] Close R4–R5 and R8.
 - [x] Close R6–R7 and review the extraction trial.
-- [ ] Complete the review and operational integration gate.
-- [ ] Demonstrate milestones 1–4 in sequence.
+- [x] Complete the deterministic pipeline's review and operational integration pilot (G1/G4/G5).
+- [x] Demonstrate milestone 1's source-linked project assistant with explicit read-only reasoning.
+- [ ] Demonstrate milestones 2–4 in sequence.
+
+### Measured processing budgets (G5 pilot) — 1 December
+
+The watcher now uses one worker and a bounded application debounce map (default
+1,024 pending paths), with coalescing, overflow counters and reconciliation flags.
+Shutdown cancels pending callbacks and reports an in-flight callback exceeding
+the join timeout. Reconciliation and live processing retain serialized state
+access. Unchanged completed extraction awaiting human review skips the pipeline;
+content, extractor/parser and registry changes, incomplete extraction and failures
+still invalidate reuse. Recorded review decisions and plans remain intact.
+
+An [offline benchmark CLI](processing-budgets.md) covers three synthetic projects
+with documents, code and native chats, plus explicit read-only real-project
+retrieval. Local p95 timings were 16.206 ms initial settlement, 2.116 ms unchanged
+settlement and 16.737 ms source-verified synthetic search. All nine correctness
+checks passed, including 150/150 extraction cache hits, changed content/rule
+reprocessing, stale-source exclusion and queue overflow accounting. Sixty real
+project searches had zero operation failures, a 19.425 ms verified-search p95 and
+an unchanged database fingerprint; two projects had no matches for the chosen
+query, with exclusions reported explicitly. Model calls and token usage were zero.
+
+**744 pytest tests and eight standalone suites pass**, including 29 new queue,
+cache and benchmark regressions. CI now enforces published p95 budgets on an
+isolated workload for all supported platform/interpreter combinations. OpenCode
+review returned `provider.quota` (HTTP 429); local diff review and verified normal
+Git push are the fallback. The production daemon was not redeployed; PLAN_ONLY,
+canonical notes and recovery history were preserved. Larger catalogs, upstream
+OS/watchdog event buffers, long-running trials and future controller model/action
+budgets remain outside this pilot. The next product milestone is the verified
+task runner (milestone 2).
 
 ### OpenAI provider switch and live validation — 1 December
 

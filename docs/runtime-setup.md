@@ -22,6 +22,11 @@ checkout, runs pytest and all eight standalone suites, and prepares an isolated
 PLAN_ONLY release without activation. No CI job needs secrets, Obsidian, or an
 installed enforcer. The pinned runtime constraint is shared with deployment.
 
+CI also runs the [isolated processing benchmark](processing-budgets.md) with
+explicit p95 budgets. The foreground watcher accepts `--max-pending-paths`
+(default 1024, range 1..10000); queue overflow is visible in reconciliation
+summaries and recovered by the next successful scan.
+
 ## Configuration
 
 Explicit CLI paths take precedence over environment defaults. Defaults preserve
