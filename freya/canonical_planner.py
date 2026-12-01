@@ -210,6 +210,7 @@ def plan_fact(
     source_file: str,
     *,
     canonical_reader: Optional[Callable[[str], Optional[str]]] = None,
+    canonical_targets: Optional[dict[str, str]] = None,
 ) -> ChangeProposal:
     """
     One Layer 5 fact -> one ChangeProposal. Only handles non-relational
@@ -226,7 +227,7 @@ def plan_fact(
     evidence_type = fact.get("evidence_type")
     excerpt = fact.get("source_excerpt", "")
     section = _FACT_TYPE_TO_SECTION.get(fact_type, "Unknowns")
-    canonical_path = canonical_path_for_entity(entity)
+    canonical_path = canonical_path_for_entity(entity, canonical_targets)
     provenance = _build_provenance(source_file, evidence_type, temporal, confidence, excerpt)
     evidence = [{"predicate": fact.get("predicate"), "temporal_status": temporal,
                  "evidence_type": evidence_type, "excerpt": _redact(excerpt)[:200]}]
@@ -319,6 +320,7 @@ def plan_relationship(
     rel_record: dict,
     *,
     canonical_reader: Optional[Callable[[str], Optional[str]]] = None,
+    canonical_targets: Optional[dict[str, str]] = None,
 ) -> ChangeProposal:
     """
     One Layer 6 relationship record (already resolved to ACTIVE/SUPERSEDED
@@ -338,7 +340,7 @@ def plan_relationship(
     evidence = rel_record.get("evidence") or []
     evidence_type = evidence[0].get("evidence_type") if evidence else None
     section = "Relationships"
-    canonical_path = canonical_path_for_entity(entity)
+    canonical_path = canonical_path_for_entity(entity, canonical_targets)
     provenance = _build_provenance(source_file, evidence_type, temporal, confidence,
                                     evidence[0].get("source_excerpt", "") if evidence else "")
     proposed_line = f"- {entity} → {rel_type} → {target} [{temporal}, {confidence}]"
@@ -425,6 +427,7 @@ def build_plan(
     source_file: str,
     *,
     canonical_reader: Optional[Callable[[str], Optional[str]]] = None,
+    canonical_targets: Optional[dict[str, str]] = None,
     origin: Optional[str] = None,
     review_candidates: Optional[list[dict]] = None,
 ) -> dict:
@@ -455,10 +458,10 @@ def build_plan(
             "FEEDS_INTO", "PREVIOUSLY_USED", "SUPERSEDED_BY",
         }:
             continue
-        proposals.append(plan_fact(fact, source_file, canonical_reader=reader))
+        proposals.append(plan_fact(fact, source_file, canonical_reader=reader, canonical_targets=canonical_targets))
 
     for rel in relationships:
-        proposals.append(plan_relationship(rel, canonical_reader=reader))
+        proposals.append(plan_relationship(rel, canonical_reader=reader, canonical_targets=canonical_targets))
 
     review_groups: dict[str, dict[tuple, dict]] = {}
     for candidate in review_candidates or []:
@@ -466,7 +469,7 @@ def build_plan(
         review_groups.setdefault(candidate["entity"], {})[key] = candidate
     for entity, group in review_groups.items():
         candidates = [{k: _redact(v) for k, v in c.items()} for c in group.values()]
-        path = canonical_path_for_entity(entity)
+        path = canonical_path_for_entity(entity, canonical_targets)
         packet = _escalation_packet(
             "Which statements explicitly describe the project, and who made them?", entity,
             None, None, None, "Ambiguous extraction from " + source_file,

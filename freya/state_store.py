@@ -158,6 +158,25 @@ CREATE TABLE IF NOT EXISTS candidate_decisions (
 );
 CREATE INDEX IF NOT EXISTS idx_candidate_decisions_review ON candidate_decisions(review_id,candidate_id,id);
 
+-- Operator-reviewed project configuration, separate from evidence and write authority.
+CREATE TABLE IF NOT EXISTS projects (
+    name TEXT PRIMARY KEY COLLATE NOCASE,
+    config_json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_requests (
+    request_id TEXT PRIMARY KEY,
+    payload_json TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS project_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_id TEXT NOT NULL UNIQUE,
+    decision TEXT NOT NULL CHECK(decision IN ('ACCEPT','REJECT')),
+    reviewer TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at REAL NOT NULL
+);
+
 -- Observations retain source-version history independently of edge identity.
 CREATE TABLE IF NOT EXISTS relationship_observations (
     fingerprint TEXT NOT NULL,
@@ -284,6 +303,7 @@ class FileRecord:
     # confidence). Sharing one column was a real bug caught by regression
     # testing: Layer 5 was clobbering Layer 4's confidence value.
     extraction_confidence: Optional[str] = None
+    processing_registry_hash: Optional[str] = None
 
 
 class FreyaStateStore:
@@ -316,6 +336,7 @@ class FreyaStateStore:
             "conflicts": "TEXT",
             "escalation_packet": "TEXT",
             "extraction_confidence": "TEXT",
+            "processing_registry_hash": "TEXT",
         }
         for col, coltype in new_columns.items():
             if col not in existing:
@@ -397,7 +418,9 @@ class FreyaStateStore:
             self._upsert(rec)
             return rec, True
 
-        if existing.content_hash == content_hash and existing.status in ("VERIFIED", "IGNORED"):
+        from .projects import registry_hash
+        if (existing.content_hash == content_hash and existing.status in ("VERIFIED", "IGNORED")
+                and existing.processing_registry_hash == registry_hash(self)):
             # Same bytes, already terminally handled. Do nothing.
             existing.last_seen_ts = now
             self._upsert(existing, fields=("last_seen_ts",))
@@ -719,14 +742,15 @@ class FreyaStateStore:
             cur.execute("UPDATE relationships SET status='SUPERSEDED' WHERE fingerprint=?", (fingerprint,))
         self.audit(None, None, "relationship_superseded", {"fingerprint": fingerprint})
 
-    def mark_relationship_for_review(self, fingerprint: str, source_path: str, extractor_version: int) -> None:
+    def mark_relationship_for_review(self, fingerprint: str, source_path: str, extractor_version: int,
+                                     reason="all recorded sources re-extracted; previous relationship no longer supported") -> None:
         """Withdraw active status without erasing the original evidence."""
         with self._cursor() as cur:
             cur.execute("UPDATE relationships SET status='NEEDS_REVIEW' WHERE fingerprint=? AND status='ACTIVE'",
                         (fingerprint,))
         self.audit(source_path, None, "relationship_evidence_requires_review",
                    {"fingerprint": fingerprint, "previous_status": "ACTIVE", "extractor_version": extractor_version,
-                    "reason": "all recorded sources re-extracted; previous relationship no longer supported"})
+                    "reason": reason})
 
     def record_relationship_conflict(self, packet: dict) -> None:
         """Persists a relationship_engine.build_relationship_conflict_packet()
@@ -800,12 +824,16 @@ class FreyaStateStore:
         return row["plan_id"] if row else None
 
     def plan_uses_outdated_extraction(self, plan_id: Optional[str]) -> bool:
-        """Compare persisted plan inputs with the source's reviewed rule version.
+        """Compare persisted inputs with current project associations and rules.
 
         Legacy plans predate the metadata and used extractor version 1.
         Keep them as history, but prevent executing their removed claims
         after their source has been re-extracted with newer rules.
         """
+        from .projects import plan_registry_current
+        plan = self.get_plan(plan_id) if plan_id else None
+        if plan and not plan_registry_current(self, plan):
+            return True
         with self._cursor() as cur:
             row = cur.execute(
                 "SELECT p.plan_json, f.extraction_version FROM plans p "

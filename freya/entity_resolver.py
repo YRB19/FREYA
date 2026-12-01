@@ -225,7 +225,7 @@ def known_entity_names() -> list[str]:
     return [e.name for e in ENTITY_REGISTRY]
 
 
-def canonical_path_for_entity(entity: str) -> Optional[str]:
+def canonical_path_for_entity(entity: str, canonical_targets=None) -> Optional[str]:
     """Return the registered canonical vault path for a known entity name,
     or None if the entity has no registered canonical target. Reads the
     same ENTITY_REGISTRY Layer 4 already uses (the vault_note field) --
@@ -233,6 +233,8 @@ def canonical_path_for_entity(entity: str) -> Optional[str]:
     from ENTITY_REGISTRY, or present but with vault_note=None, returns
     None -- callers (Layer 7) must treat that as ESCALATE/NO_CANONICAL_TARGET,
     never as license to invent a path."""
+    if canonical_targets is not None:
+        return canonical_targets.get(entity)
     e = _BY_NAME.get(entity)
     if e is None:
         return None

@@ -605,6 +605,7 @@ def extract_knowledge(
     *,
     canonical_lookup: Optional[Callable[[str, str], Optional[str]]] = None,
     known_fingerprints: Optional[set[str]] = None,
+    source_kind: Optional[str] = None,
 ) -> ExtractionResult:
     """
     Pure-ish function (no I/O beyond what's already passed in). Never
@@ -632,7 +633,8 @@ def extract_knowledge(
     else:
         raw_facts = []
 
-    authority_reason = _authorship_review_reason(rel_path, safe_content)
+    authority_reason = ("REGISTERED_CHAT_REQUIRES_SPEAKER_REVIEW" if source_kind == "chat" else
+                        _authorship_review_reason(rel_path, safe_content))
     if authority_reason:
         # Archived conversations mix user statements, suggestions, and
         # generated text. File ownership cannot establish who made a claim.

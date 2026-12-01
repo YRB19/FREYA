@@ -25,6 +25,7 @@ from watchdog.observers import Observer
 
 from .classifier import is_protected_path, is_historical_path
 from .state_store import FreyaStateStore, hash_file
+from .projects import confined_path, ProjectError
 
 log = logging.getLogger("freya.watcher")
 
@@ -129,6 +130,12 @@ class FreyaWatcher:
 
         if is_protected_path(rel):
             self.store.audit(rel, None, "skipped_protected", {"reason": ".obsidian is never touched"})
+            return
+
+        try:
+            confined_path(self.root, rel)
+        except ProjectError:
+            self.store.audit(rel, None, "skipped_unconfined_source", {})
             return
 
         if not abspath.exists():

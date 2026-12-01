@@ -19,7 +19,6 @@ from typing import Optional
 import uuid
 
 from .classifier import classify, scan_for_secrets
-from .entity_resolver import resolve_entity
 from .knowledge_extractor import extract_knowledge, EXTRACTOR_VERSION
 from .relationship_engine import (
     facts_to_candidates, evaluate_candidate, relationship_fingerprint,
@@ -27,6 +26,7 @@ from .relationship_engine import (
 )
 from .canonical_planner import build_plan
 from .state_store import FreyaStateStore
+from .projects import ProjectCatalog, confined_path
 
 log = logging.getLogger("freya.pipeline")
 
@@ -67,7 +67,7 @@ def _read_content_if_safe(abspath: Path, category: str) -> str | None:
 
 
 def _run_extraction(rel: str, entities: list[str], category: str, content: Optional[str],
-                     content_hash: Optional[str], store: FreyaStateStore) -> None:
+                     content_hash: Optional[str], store: FreyaStateStore, catalog=None) -> None:
     """
     Layer 5 hook. Runs extraction for one entity, or fans out and merges
     for a MULTI_ENTITY file. Skips re-extraction when this exact content
@@ -77,9 +77,15 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     record signals a conflict is waiting for review.
     """
     existing = store.get(rel)
+    catalog = catalog or ProjectCatalog(store)
+    old_knowledge = existing.extracted_knowledge or {}
+    registry_changed = old_knowledge.get("project_registry_hash") != catalog.hash
+    binding = catalog.binding(rel)
+    source_kind = binding[1]["kind"] if binding else None
     if (existing.extraction_status in {"COMPLETE", "NEEDS_REVIEW"}
             and existing.extraction_version == EXTRACTOR_VERSION
             and existing.extracted_content_hash == content_hash
+            and not registry_changed
             and content_hash):
         store.audit(rel, existing.entity, "extraction_skipped_unchanged",
                     {"content_hash": content_hash})
@@ -97,7 +103,7 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     escalation_packet = None
     overall_status = "COMPLETE"
     confidences = []
-    upgrading = existing.extraction_version is not None and existing.extraction_version != EXTRACTOR_VERSION
+    upgrading = registry_changed or (existing.extraction_version is not None and existing.extraction_version != EXTRACTOR_VERSION)
 
     for entity in entities:
         # A rule upgrade must rebuild this source's full plan; old ledger
@@ -106,12 +112,14 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
         result = extract_knowledge(
             entity, rel, content_hash or "", content, category,
             canonical_lookup=CANONICAL_LOOKUP, known_fingerprints=known_fps,
+            source_kind=source_kind,
         )
         # The fact ledger deduplicates across files; the graph must still
         # receive each source's evidence to confirm an existing edge.
         # Avoid a second extraction when no prior fingerprints exist.
         observations = (extract_knowledge(
             entity, rel, content_hash or "", content, category,
+            source_kind=source_kind,
         ).facts if known_fps else result.facts)
         observed_facts.extend(observations)
         new_fps = [f["fp"] for f in result.facts]
@@ -133,7 +141,7 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
     # Layer 5 escalation on one fact doesn't block planning for the rest.
     resolved_relationships = _run_relationship_engine(rel, observed_facts, store)
     _run_canonical_planner(rel, entities, merged_facts, resolved_relationships, store,
-                           review_candidates=review_candidates)
+                           review_candidates=review_candidates, catalog=catalog)
 
     conf_rank = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}
     overall_confidence = max(confidences, key=lambda c: conf_rank[c]) if confidences else "LOW"
@@ -146,6 +154,9 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
         "entities": entities,
         "extractor_version": EXTRACTOR_VERSION,
     }
+    if catalog.hash is not None:
+        extracted_knowledge["project_registry_hash"] = catalog.hash
+        extracted_knowledge["source_kind"] = source_kind
 
     store.set_extraction_result(
         rel,
@@ -159,7 +170,7 @@ def _run_extraction(rel: str, entities: list[str], category: str, content: Optio
         extraction_version=EXTRACTOR_VERSION,
     )
     if upgrading:
-        _review_previous_graph_evidence(rel, entities, store)
+        _review_previous_graph_evidence(rel, sorted(set(entities + old_knowledge.get("entities", []))), store)
     store.set_status(
         rel, "NEEDS_REVIEW",
         escalated=bool(escalation_packet),
@@ -241,7 +252,7 @@ def _run_relationship_engine(rel: str, facts: list[dict], store: FreyaStateStore
 
 def _run_canonical_planner(rel: str, entities: list[str], facts: list[dict],
                             resolved_relationships: list[dict], store: FreyaStateStore,
-                            *, review_candidates: Optional[list[dict]] = None) -> None:
+                            *, review_candidates: Optional[list[dict]] = None, catalog=None) -> None:
     """
     Layer 7 hook. Builds a Layer 7 change plan from this pass's Layer 5
     facts and Layer 6's resolved relationship records, then persists the
@@ -250,13 +261,36 @@ def _run_canonical_planner(rel: str, entities: list[str], facts: list[dict],
     ONLY, nothing here or reachable from here touches Notion/**.
     """
     plan_id = f"plan-{uuid.uuid4().hex[:12]}"
+    catalog = catalog or ProjectCatalog(store)
     plan = build_plan(plan_id, facts, resolved_relationships, rel, canonical_reader=CANONICAL_READER,
-                      origin="PRODUCTION", review_candidates=review_candidates)
+                      origin="PRODUCTION", review_candidates=review_candidates, canonical_targets=catalog.targets)
+    if catalog.hash is not None:
+        plan["input_snapshot"]["project_registry_hash"] = catalog.hash
     store.record_plan(plan, source_file=rel)
     store.record_proposals(plan["proposals"], plan_id=plan_id)
 
 
 def handle_file(abspath: Path, rel: str, event_kind: str, store: FreyaStateStore) -> None:
+    root = abspath.absolute()
+    for _ in Path(rel).parts:
+        root = root.parent
+    confined_path(root, rel)
+    catalog = ProjectCatalog(store, root)
+    previous = store.get(rel)
+    _handle_file(abspath, rel, event_kind, store, catalog)
+    record = store.get(rel)
+    if record:
+        if (previous and previous.processing_registry_hash != catalog.hash and
+                record.entity_status in {"UNKNOWN", "AMBIGUOUS"}):
+            entities = (previous.extracted_knowledge or {}).get("entities", [])
+            for edge in store.get_relationships_for_entities(entities):
+                if edge["status"] == "ACTIVE" and rel in edge["source_files"]:
+                    store.mark_relationship_for_review(edge["fingerprint"], rel, EXTRACTOR_VERSION,
+                                                       reason="project attribution became unresolved after registration")
+        store.set_status(rel, record.status, processing_registry_hash=catalog.hash)
+
+
+def _handle_file(abspath, rel, event_kind, store, catalog):
     if event_kind == "deleted":
         # state_store.mark_unavailable already called by the watcher.
         return
@@ -290,7 +324,7 @@ def handle_file(abspath: Path, rel: str, event_kind: str, store: FreyaStateStore
         from .classifier import redact_for_extraction
         content = redact_for_extraction(content) if content else content
 
-    result = resolve_entity(rel, content=content)
+    result = catalog.resolve(rel, content=content)
 
     if result.status == "RESOLVED":
         store.set_entity_resolution(
@@ -298,7 +332,7 @@ def handle_file(abspath: Path, rel: str, event_kind: str, store: FreyaStateStore
             candidates=result.candidates, evidence=result.evidence,
         )
         content_hash = store.get(rel).content_hash
-        _run_extraction(rel, [result.entity], cls.category, content, content_hash, store)
+        _run_extraction(rel, [result.entity], cls.category, content, content_hash, store, catalog)
         return
 
     if result.status == "MULTI_ENTITY":
@@ -307,7 +341,7 @@ def handle_file(abspath: Path, rel: str, event_kind: str, store: FreyaStateStore
             evidence=result.evidence, multi_entities=result.multi_entities,
         )
         content_hash = store.get(rel).content_hash
-        _run_extraction(rel, result.multi_entities, cls.category, content, content_hash, store)
+        _run_extraction(rel, result.multi_entities, cls.category, content, content_hash, store, catalog)
         return
 
     if result.status == "AMBIGUOUS":

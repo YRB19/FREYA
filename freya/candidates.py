@@ -7,6 +7,7 @@ import time
 from .canonical_planner import plan_fact
 from .canonical_executor import CanonicalExecutor, ExecutorError
 from .review import ReviewError, _digest, _json, _redact
+from .projects import ProjectCatalog
 
 
 def latest_decisions(store, review_id):
@@ -181,7 +182,8 @@ class CandidateService:
                 if content is not None and not isinstance(content, str):
                     raise ReviewError("invalid canonical read during replanning")
                 return content
-            proposal = plan_fact(fact, source, canonical_reader=read).to_dict()
+            proposal = plan_fact(fact, source, canonical_reader=read,
+                                 canonical_targets=ProjectCatalog(self.store, self.reviews.root).targets).to_dict()
             group = next(p for p in parent["proposals"] if p["proposal_id"] == item["proposal_id"])
             if proposal["canonical_path"] != group.get("canonical_path"):
                 raise ReviewError("canonical target changed; create a fresh source plan")

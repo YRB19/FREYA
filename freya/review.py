@@ -15,6 +15,7 @@ from .classifier import redact_for_extraction
 from .knowledge_extractor import EXTRACTOR_VERSION
 from .markdown_sections import section_parts, SectionError
 from .state_store import hash_file
+from .projects import ProjectCatalog, ProjectError
 
 
 class ReviewError(ValueError):
@@ -182,6 +183,21 @@ class ReviewService:
                       "relationship_graph_hash": _digest(sorted(graph, key=lambda r: r["fingerprint"])),
                       "extractor_version": EXTRACTOR_VERSION, "sources": source_context,
                       "canonical": canonical, "issues": sorted(set(issues))}
+        try:
+            catalog = ProjectCatalog(self.store, self.root)
+            if catalog.hash is not None or "project_registry_hash" in plan.get("input_snapshot", {}):
+                context["project_registry_hash"] = catalog.hash
+                if plan.get("input_snapshot", {}).get("project_registry_hash") != catalog.hash:
+                    context["issues"].append("PROJECT_REGISTRY_CHANGED")
+            if catalog.hash is not None:
+                for rel in source_context:
+                    record = self.store.get(rel)
+                    value = (record.extracted_knowledge or {}).get("project_registry_hash") if record else None
+                    source_context[rel]["project_registry_hash"] = value
+                    if value != catalog.hash:
+                        context["issues"].append("SOURCE_PROJECT_REGISTRY_NOT_CURRENT:" + rel)
+        except ProjectError:
+            context["issues"].append("PROJECT_VAULT_MISMATCH")
         if "candidate_resolution" in plan.get("input_snapshot", {}):
             from .candidates import resolution_binding
             binding = resolution_binding(self, plan["input_snapshot"]["candidate_resolution"])
@@ -192,6 +208,8 @@ class ReviewService:
 
     def _packet(self, plan, context):
         problems = list(context["issues"])
+        if any(p.get("entity") in ProjectCatalog(self.store).dynamic_names for p in plan.get("proposals", [])):
+            problems.append("PROJECT_WRITE_SCOPE_NOT_INTEGRATED")
         try:
             proposals = CanonicalExecutor._validated_proposals(plan)
             ordered = [proposals[pid] for pid in CanonicalExecutor._topological_order(proposals)]

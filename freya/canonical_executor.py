@@ -36,6 +36,7 @@ from .classifier import redact_for_extraction
 from .state_store import FreyaStateStore
 from .markdown_sections import SectionError, section_parts
 from .commit_attestation import attest_verified_commit
+from .projects import plan_registry_current
 
 MODE_PLAN_ONLY = "PLAN_ONLY"
 MODE_DRY_RUN = "DRY_RUN"
@@ -275,7 +276,8 @@ class CanonicalExecutor:
             return fail("BLOCKED", origin_block)
 
         if self.store.plan_uses_outdated_extraction(plan_id):
-            return fail("STALE", "OUTDATED_EXTRACTOR_VERSION")
+            return fail("STALE", "PROJECT_REGISTRY_CHANGED" if not plan_registry_current(self.store, plan)
+                        else "OUTDATED_EXTRACTOR_VERSION")
 
         try:
             proposals = validated_plan[1] if validated_plan is not None else self._validated_proposals(plan)
@@ -687,7 +689,8 @@ class CanonicalExecutor:
         if origin_block is not None:
             return rejected("BLOCKED", origin_block)
         if self.store.plan_uses_outdated_extraction(plan_id):
-            return rejected("STALE", "OUTDATED_EXTRACTOR_VERSION")
+            return rejected("STALE", "PROJECT_REGISTRY_CHANGED" if not plan_registry_current(self.store, persisted)
+                            else "OUTDATED_EXTRACTOR_VERSION")
         try:
             proposals = self._validated_proposals(persisted)
             supplied = self._validated_proposals(plan)
