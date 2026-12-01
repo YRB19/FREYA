@@ -1,2 +1,2 @@
-# Match the watchdog version validated for this release on macOS/Python 3.14.
+# Shared runtime pin for release preparation and the fresh-install CI matrix.
 watchdog==6.0.0

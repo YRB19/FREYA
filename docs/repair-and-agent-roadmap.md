@@ -92,6 +92,21 @@ With focused development and working model/chat access, a useful project-assista
 - [ ] Complete the review and operational integration gate.
 - [ ] Demonstrate milestones 1–4 in sequence.
 
+### Fresh-install validation — 1 December
+
+[Runtime setup](runtime-setup.md) now covers package installation, Python
+3.10–3.14 support, shared environment defaults and explicit external enforcer/MCP
+configuration. The default doctor performs no external access; the optional
+external probe only initializes MCP. Portable tests use a frozen real enforcer
+contract confined to temporary roots, with an opt-in installed-enforcer run and
+no runtime fixture fallback. CI covers Linux/macOS and each supported Python,
+including isolated release preparation. Local clean-wheel installation,
+dependency checks, **627 pytest tests**, eight standalone suites and release
+smoke passed. All 627 tests also pass against the installed enforcer in isolation.
+OpenCode review returned a 429 quota error; local review and normal Git are the
+documented fallback. Hosted CI validation is pending the first pushed run.
+The live service and canonical/recovery records were not touched by these checks.
+
 ### Source-linked retrieval validation — 1 December
 
 The project-assistant CLI can now connect processed documents and native chat

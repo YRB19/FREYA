@@ -1,7 +1,7 @@
 """Read-only, source-linked project overview and literal evidence search."""
 import argparse
 import json
-from pathlib import Path
+from .config import state_db, vault_root
 import sqlite3
 
 from .project_context import ProjectContext, ContextError, KINDS
@@ -10,8 +10,8 @@ from .projects import ProjectError
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Retrieve cached project evidence without model, MCP or database writes")
-    parser.add_argument("--db-path", default=str(Path.home() / ".local/share/knowledge-system/freya/freya_state.sqlite3"))
-    parser.add_argument("--vault-root", default=str(Path.home() / "Developer/Developer"))
+    parser.add_argument("--db-path", default=str(state_db()))
+    parser.add_argument("--vault-root", default=str(vault_root()))
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("overview", "search"):
         command = commands.add_parser(name)

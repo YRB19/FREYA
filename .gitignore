@@ -3,3 +3,7 @@ __pycache__
 phase9a_fix
 .DS_Store
 .pytest_cache/
+.venv/
+*.egg-info/
+build/
+dist/

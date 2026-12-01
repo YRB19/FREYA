@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freya-knowledge"
+version = "0.1.0"
+description = "Reviewed, source-linked project knowledge pipeline"
+requires-python = ">=3.10,<3.15"
+dependencies = ["watchdog>=4,<7"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[tool.setuptools]
+packages = ["freya"]
+

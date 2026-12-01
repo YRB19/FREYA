@@ -1,0 +1,32 @@
+name: Fresh install and isolated validation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ['3.10', '3.11', '3.12', '3.13', '3.14']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install '.[test]' -c deploy/constraints.txt
+      - run: .venv/bin/python -m pip check
+      - name: Validate installed package outside checkout
+        run: cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/.venv/bin/python" -I -m freya.doctor
+      - run: .venv/bin/python -m pytest -q
+      - name: Run eight standalone suites
+        run: |
+          for suite in layers_1_3 layer4_entity_resolution layer5_knowledge_extraction layer6_relationship_engine layer7_canonical_planner layer8_canonical_executor mcp_adapter phase9a_reconciliation; do
+            .venv/bin/python "tests/test_${suite}.py" || exit 1
+          done
+      - name: Prepare isolated release without activation
+        run: |
+          mkdir -p "$RUNNER_TEMP/freya-vault"
+          .venv/bin/python deploy/install.py --root "$RUNNER_TEMP/freya-vault" --data-dir "$RUNNER_TEMP/freya-release"

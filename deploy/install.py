@@ -122,8 +122,8 @@ def main():
                         default=Path.home() / ".local/share/knowledge-system/freya")
     parser.add_argument("--activate", action="store_true", help="Install and start the tested launch agent")
     args = parser.parse_args()
-    if sys.version_info < (3, 10):
-        parser.error("use Python 3.10 or newer (for example Homebrew python3)")
+    if not (3, 10) <= sys.version_info[:2] < (3, 15):
+        parser.error("use supported Python 3.10–3.14 (for example python3.14)")
     if args.activate and sys.platform != "darwin":
         parser.error("launchd activation requires macOS")
     vault, data = args.root.expanduser().resolve(), args.data_dir.expanduser().resolve()

@@ -3,6 +3,11 @@
 See the [repair plan and agent roadmap](docs/repair-and-agent-roadmap.md) for the
 remaining audit findings, repair order, acceptance checks, and JARVIS milestones.
 
+See [runtime setup and CI](docs/runtime-setup.md) for supported Python 3.10–3.14,
+clean package installation, shared local configuration, portable enforcer tests
+and dependency diagnostics. Use an explicit supported interpreter; the default
+`python3` on this machine is newer than the supported range.
+
 ## Source-linked project context — 1 December 2026
 
 Use [project context](docs/project-context.md) to inspect a project's source

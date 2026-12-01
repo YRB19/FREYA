@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
-import os
 import uuid
 from collections import deque
 from pathlib import Path
@@ -38,6 +37,7 @@ from .markdown_sections import SectionError, section_parts
 from .commit_attestation import attest_verified_commit
 from .projects import plan_registry_current
 from .conversations import plan_conversation_current
+from .config import enforcer_path as configured_enforcer_path
 
 MODE_PLAN_ONLY = "PLAN_ONLY"
 MODE_DRY_RUN = "DRY_RUN"
@@ -84,9 +84,6 @@ REQUIRED_PROVENANCE_FIELDS = (
     "source_file", "evidence_classification", "temporal_state", "confidence",
 )
 
-ENFORCER_DIR = os.path.expanduser("~/.local/share/knowledge-system/enforcer")
-
-
 class ExecutorError(Exception):
     pass
 
@@ -101,9 +98,9 @@ def load_real_enforcer():
     """Imports the real, external knowledge-enforcer module. Never
     reimplemented here -- if it can't be imported, that's BLOCKED, not a
     cue to substitute FREYA's own logic."""
-    enforcer_path = Path(ENFORCER_DIR) / "enforcer.py"
+    enforcer_path = configured_enforcer_path()
     if not enforcer_path.exists():
-        raise ExecutorError(f"enforcer not found at {enforcer_path}")
+        raise ExecutorError("enforcer unavailable; set FREYA_ENFORCER_PATH to the external enforcer.py")
     spec = importlib.util.spec_from_file_location("knowledge_enforcer", str(enforcer_path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

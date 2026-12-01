@@ -23,8 +23,10 @@ from freya.pipeline import handle_file
 from freya.state_store import FreyaStateStore
 from freya.watcher import FreyaWatcher
 
-DEFAULT_VAULT_ROOT = "/Users/yoboxo/Developer/Developer"
-DEFAULT_STATE_DB = str(Path.home() / ".local" / "share" / "knowledge-system" / "freya" / "freya_state.sqlite3")
+from freya.config import vault_root, state_db, data_dir
+
+DEFAULT_VAULT_ROOT = str(vault_root())
+DEFAULT_STATE_DB = str(state_db())
 RECONCILE_INTERVAL_SECONDS = 15 * 60  # periodic safety net, per spec
 
 
@@ -32,7 +34,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="FREYA autonomous knowledge maintenance watcher")
     parser.add_argument("--root", default=DEFAULT_VAULT_ROOT)
     parser.add_argument("--state-db", default=DEFAULT_STATE_DB)
-    parser.add_argument("--log-file", default=str(Path.home() / ".local" / "share" / "knowledge-system" / "freya" / "freya.log"))
+    parser.add_argument("--log-file", default=str(data_dir() / "freya.log"))
     parser.add_argument("--reconcile-once", action="store_true", help="run one reconciliation pass and exit (for testing)")
     parser.add_argument("--canonical-reader", choices=("none", "obsidian"), default="none",
                         help="Read live canonical notes through MCP when planning; never applies proposals")

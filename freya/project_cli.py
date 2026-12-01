@@ -1,6 +1,7 @@
 """Review project onboarding: python -m freya.project_cli --help."""
 import argparse
 import json
+from .config import state_db, vault_root
 from pathlib import Path
 
 from .projects import ProjectCatalog, ProjectError, ProjectService
@@ -9,8 +10,8 @@ from .state_store import FreyaStateStore
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Review project source associations; never writes canonical files")
-    parser.add_argument("--db-path", default=str(Path.home() / ".local/share/knowledge-system/freya/freya_state.sqlite3"))
-    parser.add_argument("--vault-root", default=str(Path.home() / "Developer/Developer"))
+    parser.add_argument("--db-path", default=str(state_db()))
+    parser.add_argument("--vault-root", default=str(vault_root()))
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list")
     commands.add_parser("history")

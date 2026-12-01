@@ -1,8 +1,8 @@
 """
 tests/test_layer8_canonical_executor.py -- Phase 8 safety tests.
 
-Uses the REAL knowledge-enforcer (imported from disk, exercising its real
-contract -- not a mock of it) combined with an in-memory FakeMcpAdapter so
+Uses a frozen REAL knowledge-enforcer contract (or explicitly selected installed
+revision) combined with an in-memory FakeMcpAdapter so
 no test ever touches the real Obsidian vault or filesystem. The enforcer's
 own test entities (_ENFORCER_TEST / _ENFORCER_EXISTING_TEST -> scoped to
 Notion/_ENFORCER_TEST.md) are used as the target entity/path throughout,
@@ -493,16 +493,19 @@ def test_enforcer_unavailable_blocked():
     ex = CanonicalExecutor(store, enforcer=load_real_enforcer(), mcp_adapter=mcp)
     ex._enforcer = None
     # monkeypatch the module-level loader path to a nonexistent file
-    import freya.canonical_executor as ce_mod
-    original_dir = ce_mod.ENFORCER_DIR
-    ce_mod.ENFORCER_DIR = "/nonexistent/path/for/test"
+    import os
+    original_path = os.environ.get("FREYA_ENFORCER_PATH")
+    os.environ["FREYA_ENFORCER_PATH"] = "/nonexistent/path/for/test/enforcer.py"
     try:
         proposal = make_proposal()
         persist(store, proposal)
         result = ex.execute_proposal(proposal, mode=MODE_APPLY)
         check("enforcer unavailable -> BLOCKED", result["status"] == "BLOCKED")
     finally:
-        ce_mod.ENFORCER_DIR = original_dir
+        if original_path is None:
+            os.environ.pop("FREYA_ENFORCER_PATH", None)
+        else:
+            os.environ["FREYA_ENFORCER_PATH"] = original_path
 
 
 # 26. MCP unavailable -> BLOCKED ----------------------------------------------

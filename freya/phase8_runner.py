@@ -22,7 +22,9 @@ from .state_store import FreyaStateStore
 from .review import ReviewError, ReviewService
 from .mcp_adapter import ObsidianMCPAdapter
 
-DEFAULT_DB_PATH = "/Users/yoboxo/.local/share/knowledge-system/freya/freya_state.sqlite3"
+from .config import state_db, vault_root as configured_vault_root
+
+DEFAULT_DB_PATH = str(state_db())
 
 
 def run_plan(plan_id: str, mode: str = MODE_DRY_RUN, db_path: str = DEFAULT_DB_PATH,
@@ -54,14 +56,14 @@ def _run_saved_plan(plan_id, mode, store, executor, review_id, vault_root, revie
             return {"plan_id": plan_id, "mode": mode, "error": "APPLY requires --review-id from a current accepted review", "results": []}
         try:
             if review_service is None:
-                root = vault_root or str(Path.home() / "Developer/Developer")
+                root = vault_root or str(configured_vault_root())
                 review_service = ReviewService(store, root, ObsidianMCPAdapter(vault_root=root, timeout=3).read)
             plan = review_service.authorize_apply(plan_id, review_id)
         except ReviewError as exc:
             return {"plan_id": plan_id, "mode": mode, "error": str(exc), "results": []}
 
     if executor is None:
-        root = vault_root or str(Path.home() / "Developer/Developer")
+        root = vault_root or str(configured_vault_root())
         adapter = ObsidianMCPAdapter(vault_root=root) if mode in {MODE_DRY_RUN, MODE_APPLY} else None
         executor = CanonicalExecutor(store, mcp_adapter=adapter)
     results = executor.execute_plan(plan, mode=mode)
@@ -83,7 +85,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--db-path", default=DEFAULT_DB_PATH,
                          help="Path to the FREYA state SQLite database.")
     parser.add_argument("--review-id", help="Current accepted inspection packet required for APPLY")
-    parser.add_argument("--vault-root", default=str(Path.home() / "Developer/Developer"),
+    parser.add_argument("--vault-root", default=str(configured_vault_root()),
                         help="Vault containing reviewed sources and the MCP credential configuration")
     args = parser.parse_args(argv)
 

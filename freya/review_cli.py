@@ -1,6 +1,7 @@
 """Operator review commands: python -m freya.review_cli --help."""
 import argparse
 import json
+from .config import state_db, vault_root
 from pathlib import Path
 
 from .mcp_adapter import ObsidianMCPAdapter
@@ -11,8 +12,8 @@ from .candidates import CandidateService
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Inspect and decide FREYA plans; never writes canonical notes")
-    parser.add_argument("--db-path", default=str(Path.home() / ".local/share/knowledge-system/freya/freya_state.sqlite3"))
-    parser.add_argument("--vault-root", default=str(Path.home() / "Developer/Developer"))
+    parser.add_argument("--db-path", default=str(state_db()))
+    parser.add_argument("--vault-root", default=str(vault_root()))
     commands = parser.add_subparsers(dest="command", required=True)
     listing = commands.add_parser("list", help="List latest plans without MCP calls; freshness is unchecked")
     listing.add_argument("--project")
