@@ -1,0 +1,75 @@
+"""Prepare, run, inspect, verify or recover one create-only project brief."""
+import argparse
+import json
+from pathlib import Path
+import sqlite3
+
+from .config import state_db, vault_root
+from .model_client import ReasoningError
+from .openai_provider import OpenAIClient, OpenAIConfig
+from .project_context import ContextError
+from .projects import ProjectError
+from .review import _redact
+from .task_tools import TaskError
+from .tasks import TaskService
+
+
+def _client(path):
+    if path is None:
+        raise TaskError("ASK_REQUIRES_MODEL_CONFIG")
+    try:
+        with path.open("rb") as stream:
+            raw = stream.read(8001)
+        if len(raw) > 8000:
+            raise ValueError()
+        config = OpenAIConfig(**json.loads(raw))
+    except (OSError, ValueError, TypeError, RecursionError):
+        raise TaskError("INVALID_OPENAI_MODEL_CONFIG") from None
+    return OpenAIClient(config)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db-path", default=str(state_db()))
+    parser.add_argument("--vault-root", default=str(vault_root()))
+    parser.add_argument("--task-dir", type=Path, required=True, help="Private task workspace outside the source vault")
+    commands = parser.add_subparsers(dest="command", required=True)
+    prepare = commands.add_parser("prepare", help="Save an exact artifact preview; does not create the artifact")
+    prepare.add_argument("project")
+    prepare.add_argument("goal")
+    prepare.add_argument("--query", required=True)
+    prepare.add_argument("--limit", type=int, default=20)
+    prepare.add_argument("--ask", action="store_true", help="Explicitly draft with OpenAI; source excerpts are the offline default")
+    prepare.add_argument("--config", type=Path)
+    for command in ("show", "verify", "run", "recover"):
+        child = commands.add_parser(command)
+        child.add_argument("task_id")
+        if command in {"run", "recover"}:
+            child.add_argument("--expected-plan", required=True, help="Plan hash from the inspected preview")
+    args = parser.parse_args(argv)
+    try:
+        service = TaskService(args.db_path, args.vault_root, args.task_dir, create_workspace=args.command == "prepare")
+        if args.command == "prepare":
+            result = service.prepare(args.project, args.goal, args.query, limit=args.limit,
+                                     client_factory=(lambda: _client(args.config)) if args.ask else None)
+        elif args.command == "show":
+            result = service.inspect(args.task_id)
+        elif args.command == "verify":
+            result = service.verify(args.task_id)
+        elif args.command == "run":
+            result = service.run(args.task_id, args.expected_plan)
+        else:
+            result = service.recover(args.task_id, args.expected_plan)
+        print(json.dumps(_redact(result), indent=2))
+        if args.command in {"run", "verify"} and result["status"] != "SUCCEEDED":
+            return 2
+        return 0
+    except (TaskError, ReasoningError, ContextError, ProjectError) as exc:
+        print(json.dumps({"error": str(exc)}))
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, AttributeError, RuntimeError, RecursionError):
+        print(json.dumps({"error": "task unavailable; inspect the private task workspace; no automatic replay; details withheld"}))
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

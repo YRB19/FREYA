@@ -4,7 +4,8 @@ The project assistant can prepare a source-linked evidence packet and explicitly
 send it to OpenAI for read-only question answering. It does not run inside the
 watcher, choose tools, execute tasks, save model opinions, accept plans, or change
 canonical notes. This is an independently testable reasoning slice of milestone
-1; the verified task runner remains future work.
+1. The separate [verified brief task](verified-tasks.md) can now turn an inspected
+draft into a create-only artifact; general terminal/service tasks remain future work.
 
 ## Preview and ask
 

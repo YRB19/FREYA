@@ -95,7 +95,33 @@ With focused development and working model/chat access, a useful project-assista
 - [x] Close R6–R7 and review the extraction trial.
 - [x] Complete the deterministic pipeline's review and operational integration pilot (G1/G4/G5).
 - [x] Demonstrate milestone 1's source-linked project assistant with explicit read-only reasoning.
+- [x] Demonstrate milestone 2's first create-only file task with independent verification and recovery.
 - [ ] Demonstrate milestones 2–4 in sequence.
+
+### First verified project task (milestone-2 slice) — 1 December
+
+The [project-brief controller](verified-tasks.md) now has fixed evidence-read,
+create-only artifact and independent verification tool contracts. It prepares an
+immutable preview and plan hash, then an explicit run creates one Markdown brief
+in a private workspace outside the source vault. Exact read-back, recorded file
+identity and a second fresh evidence-packet comparison are required for success.
+Per-task leases serialize actions; completed replay never rewrites the artifact
+or calls the model. Durable events expose failed/interrupted writes without
+automatic replay. Recovery removes only a matching artifact with attested task
+ownership, preserving external edits and unconfirmed writes for inspection.
+
+**784 pytest tests and eight standalone suites pass**, including 40 new task
+regressions. A live GPT-6 Luna trial created and verified a 2,285-byte cited brief:
+840 input / 246 output tokens, 7.248 seconds, estimated $0.000207. The local
+action/verification sequence took about 8 ms; completed replay passed. The
+synthetic source and database were unchanged, with zero canonical or production
+operations. OpenCode review returned `provider.quota` (HTTP 429); local review and
+verified normal Git push are the fallback. Production was not redeployed.
+
+This demonstrates one fixed project task; general model tool selection,
+terminal/service contracts, broader source edits and milestone-3 resume,
+cancellation and preferences remain open. Task artifacts carry no approval,
+implementation or canonical authority. The watcher stays in PLAN_ONLY.
 
 ### Measured processing budgets (G5 pilot) — 1 December
 

@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## First verified project task — 1 December 2026
+
+The [task runner](docs/verified-tasks.md) now prepares a source-cited brief,
+creates it in a private workspace outside the vault, independently verifies its
+bytes and current evidence, and records the result. Interrupted writes require
+inspection/recovery; completed replay performs no additional write or model call.
+A live OpenAI-backed trial passed for about **$0.00021**. **784 tests and eight
+standalone suites pass**. This is the first milestone-2 slice; general terminal
+and service actions remain ahead. Production remains PLAN_ONLY without deployment.
+
 ## Measured processing budgets — 1 December 2026
 
 [Processing benchmarks](docs/processing-budgets.md) now cover three synthetic

@@ -19,7 +19,10 @@ jobs:
       - run: .venv/bin/python -m pip install '.[test]' -c deploy/constraints.txt
       - run: .venv/bin/python -m pip check
       - name: Validate installed package outside checkout
-        run: cd "$RUNNER_TEMP" && "$GITHUB_WORKSPACE/.venv/bin/python" -I -m freya.doctor
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/.venv/bin/python" -I -m freya.doctor
+          "$GITHUB_WORKSPACE/.venv/bin/python" -I -m freya.task_cli --help
       - run: .venv/bin/python -m pytest -q
       - name: Measure isolated processing budgets
         run: .venv/bin/python -m freya.performance --repeats 2 --documents 4 --messages 40 --enforce-budgets --output "$RUNNER_TEMP/freya-performance.json"
