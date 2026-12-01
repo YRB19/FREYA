@@ -90,5 +90,6 @@ could not find `encodings`; the explicit Homebrew interpreter succeeded.
 
 OpenCode review was attempted and returned `provider.quota` / HTTP 429, free
 usage limit reached. Local diff review and normal Git verification are the
-roadmap fallback. Hosted matrix results must be checked separately after push;
-local macOS validation alone does not establish the Linux/Python matrix.
+roadmap fallback. All ten hosted Linux/macOS × Python 3.10–3.14 jobs passed for
+`a115c16`, including clean installation, pytest, standalone suites and isolated
+release preparation: [CI evidence](https://github.com/YRB19/FREYA/actions/runs/46611624612).

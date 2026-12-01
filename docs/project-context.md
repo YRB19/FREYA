@@ -88,4 +88,6 @@ or unavailable files, symlinks, cross-project isolation, deduplicated supporting
 sources, redaction before matching, pagination, budgets, missing databases and
 database-enforced write refusal. Retrieval is not yet a conversational project
 controller. Provider export conversion, broader indexing/semantic retrieval and
-Claude-backed reasoning remain future work.
+the general project controller remain future work. A separate explicit
+[Claude-backed question-answering CLI](project-reasoning.md) now uses this
+retrieval path without granting model output approval or execution authority.

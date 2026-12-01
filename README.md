@@ -8,6 +8,12 @@ clean package installation, shared local configuration, portable enforcer tests
 and dependency diagnostics. Use an explicit supported interpreter; the default
 `python3` on this machine is newer than the supported range.
 
+Use [Claude-backed project reasoning](docs/project-reasoning.md) to preview a
+verified evidence packet, then explicitly ask Claude with local credentials and
+model/token/cost limits. Findings resolve to locally checked source citations;
+all model reasoning remains unverified and read-only. **679 tests pass**; live
+provider validation requires a rotated locally configured API key.
+
 ## Source-linked project context — 1 December 2026
 
 Use [project context](docs/project-context.md) to inspect a project's source

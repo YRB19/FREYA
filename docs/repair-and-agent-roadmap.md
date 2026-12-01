@@ -54,8 +54,10 @@ roles, timestamps, quotes/replies and source locations, with operator confirmati
 of direct user decisions into separately reviewed plans. [Source-linked project
 context](project-context.md) now provides a read-only inventory and literal cached
 evidence search, including recorded operator statements and optional bounded
-source hash checks. Original-provider export conversion, richer retrieval and
-G4–G5 remain open. No production registration, chat confirmation or canonical write
+source hash checks. [Fresh-install/CI validation](runtime-setup.md) now closes G4;
+[Claude reasoning](project-reasoning.md) has an offline-validated read-only path.
+Original-provider export conversion, richer retrieval, live Claude validation and
+G5 remain open. No production registration, chat confirmation or canonical write
 was made by these rollouts.
 
 ## Repair sequence
@@ -92,6 +94,19 @@ With focused development and working model/chat access, a useful project-assista
 - [ ] Complete the review and operational integration gate.
 - [ ] Demonstrate milestones 1–4 in sequence.
 
+### Claude project-reasoning implementation — 1 December
+
+An explicit [read-only Claude CLI](project-reasoning.md) now previews bounded,
+redacted, source-hash-checked evidence, then optionally asks Anthropic with a
+configured model, token rates, estimated cost ceiling, timeout and bounded
+rate-rejection retries. Source citations are resolved locally; findings remain
+UNVERIFIED_MODEL_REASONING and grant no approval or execution authority. No tools,
+write-capable store or watcher integration is provided. **679 pytest tests pass**,
+including 52 provider/reasoning regressions. No live provider request was made;
+a rotated key in local secret configuration and explicit model/rate settings are
+required for that independent validation. G5 measurement, export conversion and
+the general task controller remain open.
+
 ### Fresh-install validation — 1 December
 
 [Runtime setup](runtime-setup.md) now covers package installation, Python
@@ -104,7 +119,8 @@ including isolated release preparation. Local clean-wheel installation,
 dependency checks, **627 pytest tests**, eight standalone suites and release
 smoke passed. All 627 tests also pass against the installed enforcer in isolation.
 OpenCode review returned a 429 quota error; local review and normal Git are the
-documented fallback. Hosted CI validation is pending the first pushed run.
+documented fallback. All ten hosted Linux/macOS × Python 3.10–3.14 jobs passed
+for `a115c16`: [CI run](https://github.com/YRB19/FREYA/actions/runs/46611624612).
 The live service and canonical/recovery records were not touched by these checks.
 
 ### Source-linked retrieval validation — 1 December
