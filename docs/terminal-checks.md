@@ -139,6 +139,13 @@ behavior, interruption and report ownership. CI now runs the installed CLI
 success and failure flows outside the checkout on all ten Linux/macOS × Python
 3.10–3.14 jobs. The existing brief regressions remain covered.
 
+Hosted ARM capacity cancelled the initial Python 3.14 macOS job before assigning
+a runner; its retry also remained queued while the other nine checks passed.
+That matrix entry now uses the standard `macos-26-intel` runner, retaining ARM
+coverage on Python 3.10–3.13 plus the successful local ARM Python 3.14 trial.
+The ten checks and supported OS/interpreter scope are unchanged. See
+[GitHub's runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
 The fresh Python 3.14 installation passed dependency checks. Its installed CLI
 created and verified both successful and failed diagnostic reports and replayed
 both without another action. Source/database fingerprints were unchanged, with

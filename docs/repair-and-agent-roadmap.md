@@ -119,6 +119,11 @@ release preparation also pass. OpenCode review returned `provider.quota` (HTTP
 429); local diff review and verified normal Git push are the fallback. Production
 was not redeployed and remains PLAN_ONLY.
 
+Hosted ARM capacity cancelled the Python 3.14 macOS job before any test step.
+After its targeted retry stalled, that entry moved to standard macOS 26 Intel;
+the other four macOS entries retain ARM, with local ARM Python 3.14 validation.
+The ten-job check scope is preserved; this is an infrastructure adjustment.
+
 This adds one fixed parser contract. General command/service contracts, model
 tool selection and milestone-3 cancellation/resume remain open. It does not run
 project code or provide a general OS sandbox.
