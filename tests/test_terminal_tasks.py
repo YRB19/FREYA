@@ -298,7 +298,10 @@ def test_minimal_environment_no_project_cwd_and_inherited_lease(check, monkeypat
 ])
 def test_process_limits_reap_child_and_withhold_prose(check, monkeypatch, worker, code):
     monkeypatch.setattr(terminal, "WORKER", worker)
-    monkeypatch.setitem(terminal.LIMITS, "wall_seconds", .4)
+    # Shorten only the timeout case. Output/error cases need the production
+    # startup allowance, especially for cold interpreters on hosted macOS.
+    if code == "TERMINAL_WALL_TIME_EXCEEDED":
+        monkeypatch.setitem(terminal.LIMITS, "wall_seconds", .4)
     task = prepare(check)
     pids = []
     original = terminal.subprocess.Popen
@@ -308,7 +311,7 @@ def test_process_limits_reap_child_and_withhold_prose(check, monkeypatch, worker
         return process
     monkeypatch.setattr(terminal.subprocess, "Popen", track)
     result = run(check, task)
-    assert result["status"] == "FAILED" and result["receipt"]["code"] == code
+    assert result["status"] == "FAILED" and result["receipt"]["code"] == code, result
     assert "private exception" not in json.dumps(check.inspect(task["task_id"]))
     with pytest.raises(ProcessLookupError):
         os.kill(pids[0], 0)

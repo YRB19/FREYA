@@ -126,3 +126,11 @@ supported alongside accepted projects: this task consumes no registered source
 files and the remote scope is an explicit operator input. The documented socket/
 deadline behavior remains a cooperative transport limit, not a hard wall-clock
 supervisor. These two design choices were retained after review.
+
+The first CI run exposed a repeatable macOS/Python 3.12 failure in the existing
+terminal output-limit test. That test shortened every worker's wall budget to
+0.4 seconds, including output/error cases. Only the timeout case now uses the
+short deadline; output/error cases use the unchanged five-second production
+budget and still require the exact failure code and confirmed child reaping.
+Unconfirmed cleanup still requires recovery. Both failed attempts are preserved
+in the batch report; the correction changes tests only.
