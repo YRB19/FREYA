@@ -8,7 +8,8 @@ The supported task has three fixed tool contracts: bounded project evidence
 retrieval, creation of one new brief, and independent verification. This is the
 first working action/verification slice. A separate [bounded JSON terminal
 profile](terminal-checks.md) now validates explicitly registered repository files;
-general tool selection and service actions remain future work.
+[bounded goal selection](task-selection.md) can now choose between these two
+fixed tasks. General tool selection and service actions remain future work.
 
 ## Prepare, inspect and run
 

@@ -8,7 +8,8 @@ import sys
 import tempfile
 
 from freya.projects import ProjectService
-from freya.state_store import FreyaStateStore
+from freya.state_store import FreyaStateStore, hash_file
+from freya import pipeline
 
 
 def validate(base):
@@ -25,13 +26,21 @@ def validate(base):
     packet = projects.prepare({"name": "Lumen", "canonical_path": "Notion/Lumen/Lumen.md", "aliases": [],
         "sources": [{"kind": "repository", "path": "Projects/Lumen", "scope": "tree"}]})
     projects.decide(packet["request_id"], "ACCEPT", reviewer="fixture", reason="Synthetic repository")
+    chat = repository / "design.freya-chat.json"
+    chat.write_text(json.dumps({"schema": "freya.conversation.v1", "id": "lumen-design", "title": "Database",
+        "messages": [{"id": "user1", "role": "user", "speaker": "Fixture", "intent": "decision",
+            "timestamp": "2026-12-02T09:00:00+05:30", "blocks": [{"type": "text", "text": "Use PostgreSQL for Lumen."}]}]}))
+    pipeline.CANONICAL_READER = lambda path: "# Lumen\n## Decisions\nPrior.\n## History\nPast.\n"
+    rel = str(chat.relative_to(root))
+    store.touch_seen(rel, hash_file(chat))
+    pipeline.handle_file(chat, rel, "changed", store)
     store._conn.close()
     command = [sys.executable, "-I", "-m", "freya.task_cli", "--db-path", str(db), "--vault-root", str(root),
                "--task-dir", str(base / "tasks")]
 
     def fingerprint():
         return {str(p.relative_to(base)): hashlib.sha256(p.read_bytes()).hexdigest()
-                for p in (valid, invalid, db)}
+                for p in (valid, invalid, chat, db)}
 
     def invoke(*args, expected_code=0):
         result = subprocess.run(command + list(args), cwd="/", capture_output=True, timeout=15)
@@ -52,9 +61,23 @@ def validate(base):
         replay = invoke("run", task_id, "--expected-plan", digest, expected_code=code)
         assert replay["replayed"] and replay["status"] == status
         results.append({"status": status, "replayed": True, "verification": verification["verification"]})
+    scope = ["--allow", "brief", "--query", "PostgreSQL", "--allow", "json-check", "--file", str(valid.relative_to(root))]
+    pending = invoke("prepare-goal", "Lumen", "Choose a fixed project task.", *scope, expected_code=2)
+    assert pending["status"] == "SELECTION_REQUIRED" and not pending["model_called"]
+    selections = []
+    for tool in ("brief", "json-check"):
+        task = invoke("prepare-goal", "Lumen", "Use the explicitly selected project capability.", *scope, "--select", tool)
+        task_id, digest = task["task_id"], task["plan_hash"]
+        assert task["selection"]["method"] == "operator" and not task["model_called"]
+        plan = invoke("show", task_id)["plan"]
+        assert plan["schema"].endswith(".v2") and plan["selection"]["response"]["tool"] == tool
+        assert invoke("run", task_id, "--expected-plan", digest)["status"] == "SUCCEEDED"
+        assert invoke("verify", task_id)["status"] == "SUCCEEDED"
+        assert invoke("run", task_id, "--expected-plan", digest)["replayed"]
+        selections.append({"tool": tool, "status": "SUCCEEDED", "replayed": True, "model_called": False})
     assert before == fingerprint() and not (root / "Notion").exists()
-    return {"schema": "freya.installed-json-check-validation.v1", "python": sys.version,
-            "checks": results, "source_and_database_unchanged": True,
+    return {"schema": "freya.installed-task-selection-validation.v1", "python": sys.version,
+            "checks": results, "selections": selections, "source_and_database_unchanged": True,
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
 
 

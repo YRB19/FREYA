@@ -8,9 +8,11 @@ from . import json_check, terminal
 from .review import _redact
 from .task_tools import TaskError, MAX_ARTIFACT_BYTES, MAX_PLAN_BYTES, decode, encoded, sha256
 from .tasks import _events, _record
+from .task_selection import validate_selection
 
 
 SCHEMA = "freya.json-check-task.v1"
+SELECTED_SCHEMA = "freya.json-check-task.v2"
 ARTIFACT = "check.json"
 TOOLS = [
     {"name": "repository_json", "effect": "read_only", "max_calls_per_run": 3,
@@ -69,12 +71,17 @@ class JsonCheckService:
     def __init__(self, context, workspace):
         self.context, self.workspace = context, workspace
 
-    def prepare(self, project, paths):
+    def prepare(self, project, paths, *, selection=None):
         manifest, _ = json_check.snapshot(self.context, project, paths)
+        if selection is not None:
+            validate_selection(selection, tool="json-check", snapshot=sha256(encoded(manifest)), binding={
+                "project": manifest["project"], "paths": [f["path"] for f in manifest["files"]]})
         task_id = "task-" + uuid.uuid4().hex
         plan = {"schema": SCHEMA, "task_id": task_id, "vault_root": str(self.context.root),
                 "manifest": manifest, "profile": terminal.profile(), "tools": TOOLS,
                 "artifact": {"filename": ARTIFACT, "max_bytes": MAX_ARTIFACT_BYTES}}
+        if selection is not None:
+            plan.update(schema=SELECTED_SCHEMA, selection=selection)
         digest = sha256(encoded(plan))
         raw = encoded({"plan": plan, "plan_hash": digest})
         if len(raw) > MAX_PLAN_BYTES:
@@ -97,8 +104,11 @@ class JsonCheckService:
         plan, digest = record["plan"], record["plan_hash"]
         if not isinstance(plan, dict) or sha256(encoded(plan)) != digest or (expected is not None and expected != digest):
             raise TaskError("TASK_PLAN_HASH_MISMATCH")
-        if (set(plan) != {"schema", "task_id", "vault_root", "manifest", "profile", "tools", "artifact"} or
-                plan["schema"] != SCHEMA or plan["task_id"] != task_id or plan["tools"] != TOOLS or
+        if not isinstance(plan.get("schema"), str):
+            raise TaskError("UNSUPPORTED_TASK_PLAN")
+        selected = plan["schema"] == SELECTED_SCHEMA
+        fields = {"schema", "task_id", "vault_root", "manifest", "profile", "tools", "artifact"} | ({"selection"} if selected else set())
+        if (set(plan) != fields or plan["schema"] not in {SCHEMA, SELECTED_SCHEMA} or plan["task_id"] != task_id or plan["tools"] != TOOLS or
                 plan["artifact"] != {"filename": ARTIFACT, "max_bytes": MAX_ARTIFACT_BYTES}):
             raise TaskError("UNSUPPORTED_TASK_PLAN")
         if plan["vault_root"] != str(self.context.root):
@@ -109,6 +119,9 @@ class JsonCheckService:
                 any(not isinstance(f, dict) or set(f) != {"path", "repository", "repository_identity", "identity", "bytes", "sha256"}
                     for f in manifest["files"])):
             raise TaskError("INVALID_JSON_CHECK_MANIFEST")
+        if selected:
+            validate_selection(plan["selection"], tool="json-check", snapshot=sha256(encoded(manifest)), binding={
+                "project": manifest["project"], "paths": [f["path"] for f in manifest["files"]]})
         return plan, digest, _events(handle, digest, TRANSITIONS)
 
     def _current(self, plan):

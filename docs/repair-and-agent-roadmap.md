@@ -98,6 +98,28 @@ With focused development and working model/chat access, a useful project-assista
 - [x] Demonstrate milestone 2's first create-only file task with independent verification and recovery.
 - [ ] Demonstrate milestones 2–4 in sequence.
 
+### Bounded goal-to-task selection (milestone-2 slice) — 2 December
+
+The [goal-preparation workflow](task-selection.md) selects one existing brief or
+JSON-check task inside an operator-supplied capability allowlist and exact input
+scope. Explicit/single-capability choices are offline; opt-in OpenAI selection
+returns only a capability ID and unverified explanation. The prompt excludes
+source excerpts, JSON values, file paths and queries. Local schema/scope checks,
+fresh candidate snapshots and a backend snapshot match gate preparation.
+Version-2 plans hash-bind the original goal, choice, candidate hashes and model
+budget/usage receipt; version-1 contracts remain compatible. Actions still need
+the inspected expected plan hash and retain independent verification, replay
+and recovery with no model calls during execution.
+
+**904 pytest tests and eight standalone suites pass**, including 60 new selection
+regressions. The installed CLI smoke flow covers both selected task kinds,
+read-back verification, replay and unchanged source/database fingerprints across
+the supported ten-job CI matrix. Live selection is not validated in this batch:
+no OpenAI credential is configured in the process. The real transport is tested
+with synthetic responses. Production was not redeployed and remains PLAN_ONLY.
+Selected service contracts, multi-action control and milestone-3 cancellation/
+resume remain open.
+
 ### First bounded terminal task (milestone-2 slice) — 1 December
 
 The [fixed JSON terminal profile](terminal-checks.md) validates explicitly selected

@@ -44,6 +44,17 @@ def main(argv=None):
     check = commands.add_parser("prepare-check", help="Preview a fixed JSON check of explicitly registered repository files")
     check.add_argument("project")
     check.add_argument("--file", action="append", required=True, dest="files", help="Vault-relative JSON path (repeatable)")
+    goal = commands.add_parser("prepare-goal", help="Select one fixed task within explicitly allowed capabilities and inputs")
+    goal.add_argument("project")
+    goal.add_argument("goal")
+    goal.add_argument("--allow", choices=("brief", "json-check"), action="append", required=True, dest="allowed")
+    goal.add_argument("--query", help="Literal evidence query for an allowed brief")
+    goal.add_argument("--limit", type=int, default=20)
+    goal.add_argument("--file", action="append", dest="files", help="Explicit JSON path for an allowed check (repeatable)")
+    choice = goal.add_mutually_exclusive_group()
+    choice.add_argument("--select", choices=("brief", "json-check"), help="Choose an allowed capability without a model")
+    choice.add_argument("--ask", action="store_true", help="Opt in to bounded OpenAI capability selection")
+    goal.add_argument("--config", type=Path)
     for command in ("show", "verify", "run", "recover"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
@@ -52,12 +63,16 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         service = TaskRunner(args.db_path, args.vault_root, args.task_dir,
-                             create_workspace=args.command in {"prepare", "prepare-check"})
+                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal"})
         if args.command == "prepare":
             result = service.prepare(args.project, args.goal, args.query, limit=args.limit,
                                      client_factory=(lambda: _client(args.config)) if args.ask else None)
         elif args.command == "prepare-check":
             result = service.prepare_check(args.project, args.files)
+        elif args.command == "prepare-goal":
+            result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,
+                                         limit=args.limit, select=args.select,
+                                         client_factory=(lambda: _client(args.config)) if args.ask else None)
         elif args.command == "show":
             result = service.inspect(args.task_id)
         elif args.command == "verify":
@@ -67,6 +82,8 @@ def main(argv=None):
         else:
             result = service.recover(args.task_id, args.expected_plan)
         print(json.dumps(_redact(result), indent=2))
+        if args.command == "prepare-goal" and result["status"] != "PREPARED":
+            return 2
         if args.command in {"run", "verify"} and result["status"] != "SUCCEEDED":
             return 2
         return 0

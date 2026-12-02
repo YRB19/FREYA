@@ -11,6 +11,7 @@ from .reasoning import prepare, answer
 from .review import _redact
 from .task_tools import (ARTIFACT, MAX_ARTIFACT_BYTES, MAX_PLAN_BYTES, TOOLS,
                          TaskError, TaskWorkspace, decode, encoded, sha256, verify_evidence)
+from .task_selection import validate_selection
 
 
 STATES = {"PREPARED", "STARTED", "CREATED", "SUCCEEDED", "FAILED", "RECOVERY_REQUIRED", "ROLLED_BACK"}
@@ -61,12 +62,20 @@ def _plan(handle, task_id, expected=None):
     plan, digest = record["plan"], record["plan_hash"]
     if not isinstance(plan, dict) or sha256(encoded(plan)) != digest or (expected is not None and expected != digest):
         raise TaskError("TASK_PLAN_HASH_MISMATCH")
-    if (set(plan) != {"schema", "task_id", "vault_root", "request", "packet", "response", "model_metrics",
-                      "model_called", "tools", "artifact"} or plan["schema"] != "freya.brief-task.v1" or
+    if not isinstance(plan.get("schema"), str):
+        raise TaskError("UNSUPPORTED_TASK_PLAN")
+    selected = plan["schema"] == "freya.brief-task.v2"
+    fields = {"schema", "task_id", "vault_root", "request", "packet", "response", "model_metrics",
+              "model_called", "tools", "artifact"} | ({"selection"} if selected else set())
+    if (set(plan) != fields or plan["schema"] not in {"freya.brief-task.v1", "freya.brief-task.v2"} or
             plan["task_id"] != task_id or plan["tools"] != list(TOOLS)):
         raise TaskError("UNSUPPORTED_TASK_PLAN")
     if not isinstance(plan["request"], dict) or set(plan["request"]) != {"project", "goal", "query", "limit"}:
         raise TaskError("INVALID_EVIDENCE_TOOL_INPUT")
+    if selected:
+        validate_selection(plan["selection"], tool="brief", snapshot=sha256(encoded(plan["packet"])), binding=plan["request"])
+        if plan["model_called"] is not False or plan["model_metrics"] is not None:
+            raise TaskError("SELECTION_DRAFTING_MUST_BE_OFFLINE")
     artifact = plan["artifact"]
     if (not isinstance(artifact, dict) or set(artifact) != {"filename", "content", "sha256", "bytes"} or
             artifact["filename"] != ARTIFACT or not isinstance(artifact["content"], str) or
@@ -114,10 +123,15 @@ class TaskService:
         self.context = ProjectContext(db_path, vault_root)
         self.workspace = TaskWorkspace(task_dir, self.context.root, create=create_workspace)
 
-    def prepare(self, project, goal, query, *, limit=20, client=None, client_factory=None):
+    def prepare(self, project, goal, query, *, limit=20, client=None, client_factory=None, selection=None):
+        if selection is not None and (client is not None or client_factory is not None):
+            raise TaskError("SELECTION_DRAFTING_MUST_BE_OFFLINE")
         packet = prepare(self.context, project, goal, query, limit=limit)
         if not packet["evidence"]:
             raise TaskError("NO_VERIFIED_EVIDENCE")
+        if selection is not None:
+            validate_selection(selection, tool="brief", snapshot=sha256(encoded(packet)), binding={
+                "project": packet["project"], "goal": packet["question"], "query": packet["query"], "limit": limit})
         if client is None and client_factory is not None:
             client = client_factory()
         if client is None:
@@ -140,6 +154,8 @@ class TaskService:
                 "packet": packet, "response": response, "model_metrics": metrics, "model_called": client is not None,
                 "tools": list(TOOLS), "artifact": {"filename": ARTIFACT, "content": content,
                     "sha256": sha256(body), "bytes": len(body)}}
+        if selection is not None:
+            plan.update(schema="freya.brief-task.v2", selection=selection)
         digest = sha256(encoded(plan))
         raw = encoded({"plan": plan, "plan_hash": digest})
         if len(raw) > MAX_PLAN_BYTES:

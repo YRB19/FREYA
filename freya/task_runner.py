@@ -1,7 +1,8 @@
-"""Dispatch only two fixed task schemas; each backend validates its own contract."""
+"""Dispatch two fixed task kinds with optional operator-scoped goal selection."""
 from .task_tools import MAX_PLAN_BYTES, TaskError, decode
 from .tasks import TaskService
-from .terminal_tasks import JsonCheckService, SCHEMA
+from .terminal_tasks import JsonCheckService, SCHEMA, SELECTED_SCHEMA
+from .task_selection import prepare_goal
 
 
 class TaskRunner:
@@ -15,6 +16,9 @@ class TaskRunner:
     def prepare_check(self, project, paths):
         return self.check.prepare(project, paths)
 
+    def prepare_goal(self, *args, **kwargs):
+        return prepare_goal(self, *args, **kwargs)
+
     def _backend(self, task_id):
         with self.brief.workspace.task(task_id) as handle:
             raw, _ = handle.read("plan.json", MAX_PLAN_BYTES)
@@ -24,9 +28,11 @@ class TaskRunner:
             schema = record["plan"].get("schema")
         # Routing grants no authority. The backend re-reads and strictly checks
         # the plan under its lease before any operation, including the hash.
-        if schema == "freya.brief-task.v1":
+        if not isinstance(schema, str):
+            raise TaskError("UNSUPPORTED_TASK_PLAN")
+        if schema in {"freya.brief-task.v1", "freya.brief-task.v2"}:
             return self.brief
-        if schema == SCHEMA:
+        if schema in {SCHEMA, SELECTED_SCHEMA}:
             return self.check
         raise TaskError("UNSUPPORTED_TASK_PLAN")
 

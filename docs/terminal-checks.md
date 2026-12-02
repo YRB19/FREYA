@@ -34,6 +34,9 @@ unchanged.
 
 ## Prepare and run
 
+[Goal preparation](task-selection.md) can also select this fixed check within an
+explicit operator allowlist, preserving its existing action and recovery limits.
+
 First [accept a repository association](project-onboarding.md) in the selected
 vault. Only accepted repository trees qualify; built-in project names or indexed
 files alone grant no terminal scope. Paths are explicit and vault-relative.
