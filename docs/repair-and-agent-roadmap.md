@@ -89,6 +89,23 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Model-suggested fixed sequence order (milestone-2 slice) — 2 December
+
+[Sequence ordering](sequence-ordering.md) adds one opt-in bounded OpenAI completion
+that permutes exactly the operator's two or three prepared tasks, or clarifies
+without a parent. Candidate validation and leases precede credentials; post-request
+checks precede persistence. Temporary aliases and fixed descriptions minimize the
+prompt. Sequence v2 binds the complete proposal, candidates, goal and budget/usage
+receipt, preserving operator v1. Execution/verification/replay call no model and
+retain inspected-hash, fail-stop and recovery boundaries.
+
+**1155 pytest tests and eight standalone suites pass**, including 36 new cases,
+real-client synthetic transport and installed CLI ordering/clarification flows.
+Fresh installation, dependency checks, budgets and isolated release preparation
+pass. Live model ordering remains unvalidated without local credential
+configuration. No production activation or canonical/recovery-history mutation
+occurred. Milestone-3 cancellation/resume remains open.
+
 ### Bounded fixed-task sequences (milestone-2 slice) — 2 December
 
 [Task sequences](task-sequences.md) bind two or three prepared child task hashes

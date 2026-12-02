@@ -6,9 +6,11 @@ import uuid
 from .task_selection import _text
 from .task_tools import TaskError, MAX_PLAN_BYTES, decode, encoded, sha256
 from .tasks import _events, _record
+from . import sequence_ordering
 
 
 SCHEMA = "freya.sequence-task.v1"
+MODEL_SCHEMA = "freya.sequence-task.v2"
 CHILDREN = {
     **{f"freya.brief-task.v{v}": "brief" for v in (1, 2, 3)},
     **{f"freya.json-check-task.v{v}": "check" for v in (1, 2, 3)},
@@ -114,7 +116,9 @@ class SequenceService:
                 members[child["task_id"]] = (backend, handle, binding, events[-1]["state"])
             yield [members[c["task_id"]] for c in children]
 
-    def prepare(self, project, goal, steps):
+    def prepare(self, project, goal, steps, *, client=None, client_factory=None):
+        if client is not None and client_factory is not None:
+            raise TaskError("INVALID_SEQUENCE_MODEL_CONFIGURATION")
         if not _text(project, 80) or not _text(goal, 2000):
             raise TaskError("INVALID_SEQUENCE_REQUEST")
         if not isinstance(steps, list) or not 2 <= len(steps) <= 3:
@@ -132,15 +136,32 @@ class SequenceService:
             canonical = children[0]["project"]
             if project.casefold() != canonical.casefold() or any(c["project"] != canonical for c in children):
                 raise TaskError("SEQUENCE_PROJECT_MISMATCH")
+            proposal = None
+            if client is not None or client_factory is not None:
+                if client is None:
+                    client = client_factory()
+                proposal = sequence_ordering.suggest(canonical, goal.strip(), children, client)
+                for backend, child_handle, binding, _ in members:
+                    current, current_hash, journal = backend._load(child_handle, binding["task_id"], binding["plan_hash"])
+                    if self._binding(backend, current, current_hash) != binding or journal[-1]["state"] != "PREPARED":
+                        raise TaskError("STALE_SEQUENCE_ORDER_CANDIDATES")
+                if not proposal["response"]["order"]:
+                    return {"status":"NEEDS_CLARIFICATION", "proposal":proposal, "model_called":True,
+                            "effect":"Unverified model clarification; no sequence or action created."}
+                children = [children[int(alias[4:])-1] for alias in proposal["response"]["order"]]
+                sequence_ordering.validate(proposal, canonical, goal.strip(), children)
             task_id = "task-" + uuid.uuid4().hex
             plan = {"schema": SCHEMA, "task_id": task_id, "vault_root": str(self.context.root),
                     "project": canonical, "goal": goal.strip(), "children": children, "profile": dict(PROFILE)}
+            if proposal is not None:
+                plan.update(schema=MODEL_SCHEMA, proposal=proposal)
             digest = sha256(encoded(plan))
             self.workspace.new(task_id)
             with self.workspace.task(task_id) as handle:
                 handle.create("plan.json", encoded({"plan": plan, "plan_hash": digest}))
                 _record_sequence(handle, [], digest, "PREPARED")
         return self._result(task_id, digest, [{"state": "PREPARED"}], plan=plan,
+                            model_called=proposal is not None,
                             effect="Prepared an ordered fixed sequence; inspect the parent hash before running. No action performed.")
 
     def _load(self, handle, task_id, expected=None):
@@ -153,8 +174,9 @@ class SequenceService:
         plan, digest = record["plan"], record["plan_hash"]
         if not isinstance(plan, dict) or not _hash(digest) or sha256(encoded(plan)) != digest or (expected is not None and expected != digest):
             raise TaskError("TASK_PLAN_HASH_MISMATCH")
-        if (set(plan) != {"schema", "task_id", "vault_root", "project", "goal", "children", "profile"} or
-                plan["schema"] != SCHEMA or plan["task_id"] != task_id or
+        modeled = plan.get("schema") == MODEL_SCHEMA
+        if (set(plan) != {"schema", "task_id", "vault_root", "project", "goal", "children", "profile"} | ({"proposal"} if modeled else set()) or
+                plan["schema"] not in (SCHEMA, MODEL_SCHEMA) or plan["task_id"] != task_id or
                 plan["vault_root"] != str(self.context.root) or encoded(plan["profile"]) != encoded(PROFILE) or
                 not _text(plan["project"], 80) or not _text(plan["goal"], 2000) or plan["goal"] != plan["goal"].strip()):
             raise TaskError("INVALID_SEQUENCE_PLAN")
@@ -169,6 +191,8 @@ class SequenceService:
             self.workspace._id(child["task_id"])
         if len({c["task_id"] for c in children}) != len(children):
             raise TaskError("DUPLICATE_SEQUENCE_CHILD")
+        if modeled:
+            sequence_ordering.validate(plan["proposal"], plan["project"], plan["goal"], children)
         return plan, digest, _journal(handle, digest, children)
 
     def _result(self, task_id, digest, journal, **extra):

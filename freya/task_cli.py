@@ -69,6 +69,8 @@ def main(argv=None):
     sequence.add_argument("project")
     sequence.add_argument("goal")
     sequence.add_argument("--step", nargs=2, action="append", required=True, metavar=("TASK_ID", "PLAN_HASH"))
+    sequence.add_argument("--ask", action="store_true", help="Opt into one bounded OpenAI proposal of candidate order")
+    sequence.add_argument("--config", type=Path)
     for command in ("show", "verify", "run", "recover"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
@@ -87,7 +89,8 @@ def main(argv=None):
             result = service.prepare_github(args.project, args.repository, args.run_id, args.attempt, args.head_sha)
         elif args.command == "prepare-sequence":
             result = service.prepare_sequence(args.project, args.goal,
-                [{"task_id": child, "plan_hash": digest} for child, digest in args.step])
+                [{"task_id": child, "plan_hash": digest} for child, digest in args.step],
+                client_factory=(lambda: _client(args.config)) if args.ask else None)
         elif args.command == "prepare-goal":
             github_scope = {"repository": args.repository, "run_id": args.run_id, "attempt": args.attempt, "head_sha": args.head_sha}
             result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,
@@ -103,7 +106,7 @@ def main(argv=None):
         else:
             result = service.recover(args.task_id, args.expected_plan)
         print(json.dumps(_redact(result), indent=2))
-        if args.command == "prepare-goal" and result["status"] != "PREPARED":
+        if args.command in {"prepare-goal", "prepare-sequence"} and result["status"] != "PREPARED":
             return 2
         if args.command in {"run", "verify"} and result["status"] != "SUCCEEDED":
             return 2

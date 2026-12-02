@@ -1,5 +1,8 @@
 # Bounded project task sequences
 
+[Optional model ordering](sequence-ordering.md) now proposes a permutation of the
+explicit prepared children using a new parent schema; default ordering remains offline.
+
 Implementation plan recorded before code, 2 December 2026.
 
 Compose two or three existing, individually prepared brief, JSON-check or public
@@ -73,8 +76,7 @@ existing child schemas and selection receipts remain supported without widening
 their contracts. The composite goal records operator intent; the controller does
 not establish that these tasks satisfy that goal or that project facts are true.
 
-This slice uses an explicit operator order and calls no model. Model-suggested
-sequences, argument generation, branches, output passing, loops, automatic retries,
+This slice uses an explicit operator order and calls no model. Argument generation, branches, output passing, loops, automatic retries,
 service writes and cancellation/resume are not implemented. Nesting is rejected.
 Each step's predecessor must record success before that step starts; this is an
 implicit linear dependency, with at most three child runs. Fixed ceilings allow
@@ -144,5 +146,4 @@ and [live result](/Users/yoboxo/freya_backups/task_sequences_20261202/live_valid
 OpenCode review attempts returned `provider.quota` (HTTP 429). Local diff review
 and directly verified Git push are the fallback. Production remains PLAN_ONLY;
 no deployment, daemon activation, canonical write or recovery-history change
-belongs to this batch. Model-suggested bounded sequences and milestone-3
-cancellation/resume remain ahead.
+belongs to this batch. Milestone-3 cancellation/resume remains ahead.

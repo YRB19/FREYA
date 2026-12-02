@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Model-suggested fixed task order — 2 December 2026
+
+[Sequence ordering](docs/sequence-ordering.md) can now ask OpenAI to permute exactly
+two or three inspected child plans, or request clarification. The prompt contains
+only temporary aliases and fixed descriptions plus project/goal. A new parent
+schema binds the proposal and usage receipt; execution still needs its inspected
+hash and calls no model. **1155 tests and eight standalone suites pass**, including
+36 new ordering cases and an installed synthetic-HTTP CLI flow. Live model ordering
+remains unvalidated without local credentials. Production stays PLAN_ONLY without
+deployment; cancellation/resume remains ahead.
+
 ## Bounded project task sequences — 2 December 2026
 
 [Task sequences](docs/task-sequences.md) compose two or three prepared fixed tasks
