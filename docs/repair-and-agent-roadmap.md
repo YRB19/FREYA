@@ -89,6 +89,24 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Cooperative sequence cancellation (milestone-3 slice) — 3 December
+
+[Cancellation](sequence-cancellation.md) adds opt-in v3/v4 sequence plans and an
+immutable hash-bound request. A separate control lease serializes acknowledgement
+with step admission without taking the active execution lease. An admitted child
+may finish; later admissions observe the request and stop. Cancelled parents do
+not resume, uncertain children still require recovery, and late requests cannot
+rewrite successful history. Default v1/v2 contracts remain exact.
+
+**1185 pytest cases and eight standalone suites pass**, with 30 new cases, fresh
+installed CLI flows, budgets and isolated release preparation. A real installed
+CLI request from another process stopped a three-check sequence after its first
+admitted task, leaving later tasks PREPARED and source/database bytes unchanged.
+OpenCode returned quota HTTP 429; local review and verified Git fallback apply.
+No production activation, canonical write or recovery-history change occurred.
+This closes cooperative between-step cancellation only; inspected continuation,
+restart/resume and broader persistent preferences remain open.
+
 ### Model-suggested fixed sequence order (milestone-2 slice) — 2 December
 
 [Sequence ordering](sequence-ordering.md) adds one opt-in bounded OpenAI completion

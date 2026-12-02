@@ -109,9 +109,19 @@ def validate(base):
             assert len(invoke("verify", task_id)["verification"]) == 3
         assert invoke("run", task_id, "--expected-plan", digest, expected_code=code)["replayed"]
         sequences.append({"status": status, "steps": 3, "replayed": True, "later_children_untouched_on_failure": failing})
+    children = [invoke("prepare-check", "Lumen", "--file", str(valid.relative_to(root))) for _ in range(2)]
+    steps = [value for t in children for value in ("--step", t["task_id"], t["plan_hash"])]
+    parent = invoke("prepare-sequence", "Lumen", "Check both configurations.", *steps, "--cancellable")
+    task_id, digest = parent["task_id"], parent["plan_hash"]
+    assert invoke("show", task_id)["plan"]["schema"] == "freya.sequence-task.v3"
+    assert invoke("cancel", task_id, "--expected-plan", digest)["status"] == "CANCEL_REQUESTED"
+    assert invoke("cancel", task_id, "--expected-plan", digest)["replayed"]
+    assert invoke("run", task_id, "--expected-plan", digest, expected_code=2)["status"] == "CANCELLED"
+    assert invoke("run", task_id, "--expected-plan", digest, expected_code=2)["replayed"]
+    assert all(invoke("show", t["task_id"])["status"] == "PREPARED" for t in children)
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
-            "checks": results, "selections": selections, "sequences": sequences, "source_and_database_unchanged": True,
+            "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "source_and_database_unchanged": True,
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
 
 

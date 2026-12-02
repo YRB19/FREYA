@@ -1,5 +1,8 @@
 # Bounded project task sequences
 
+[Opt-in cooperative cancellation](sequence-cancellation.md) now adds new sequence
+versions; earlier plans retain their original contracts.
+
 [Optional model ordering](sequence-ordering.md) now proposes a permutation of the
 explicit prepared children using a new parent schema; default ordering remains offline.
 

@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Cooperative sequence cancellation — 3 December 2026
+
+[Cancellation](docs/sequence-cancellation.md) is now available for explicitly
+cancellable sequences. A separate control lease lets a request stop later step
+admissions while the current admitted child finishes and verifies. New v3/v4
+schemas preserve legacy sequence contracts. **1185 tests and eight standalone
+suites pass**, including 30 new cases and an installed cross-process cancellation
+trial with unchanged source/database fingerprints. Production remains PLAN_ONLY
+without deployment. Explicit inspected continuation/resume remains next.
+
 ## Model-suggested fixed task order — 2 December 2026
 
 [Sequence ordering](docs/sequence-ordering.md) can now ask OpenAI to permute exactly

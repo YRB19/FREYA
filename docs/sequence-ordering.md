@@ -1,5 +1,8 @@
 # Model-suggested fixed sequence order
 
+[Opt-in cooperative cancellation](sequence-cancellation.md) now adds new sequence
+versions; earlier plans retain their original contracts.
+
 Implementation plan recorded before code, 2 December 2026.
 
 Opt-in OpenAI ordering may permute exactly the two or three operator-supplied

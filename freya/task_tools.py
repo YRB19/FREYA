@@ -86,7 +86,7 @@ class TaskHandle:
         self.lease_fd = lease_fd
 
     def read(self, name, ceiling):
-        if name not in {"plan.json", "events.jsonl", ARTIFACT, "check.json", "service.json"}:
+        if name not in {"plan.json", "events.jsonl", "cancel.json", ARTIFACT, "check.json", "service.json"}:
             raise TaskError("UNKNOWN_TASK_FILE")
         try:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self.fd)
@@ -101,7 +101,7 @@ class TaskHandle:
             return data, {"device": info.st_dev, "inode": info.st_ino}
 
     def create(self, name, data):
-        ceilings = {"plan.json": MAX_PLAN_BYTES, ARTIFACT: MAX_ARTIFACT_BYTES,
+        ceilings = {"plan.json": MAX_PLAN_BYTES, "cancel.json": 4096, ARTIFACT: MAX_ARTIFACT_BYTES,
                     "check.json": MAX_ARTIFACT_BYTES, "service.json": MAX_ARTIFACT_BYTES}
         if name not in ceilings or not isinstance(data, bytes) or len(data) > ceilings[name]:
             raise TaskError("INVALID_TASK_FILE_OR_BYTE_BUDGET")
@@ -200,14 +200,14 @@ class TaskWorkspace:
             raise TaskError("INVALID_TASK_ID")
 
     @contextmanager
-    def task(self, task_id):
+    def task(self, task_id, *, control=False):
         self._id(task_id)
         with self._root() as root_fd:
             fd = os.open(task_id, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root_fd)
             lock_fd = None
             try:
                 _private(os.fstat(fd), directory=True)
-                lock_fd = os.open(".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=fd)
+                lock_fd = os.open(".control.lock" if control else ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=fd)
                 _private(os.fstat(lock_fd))
                 try:
                     fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)

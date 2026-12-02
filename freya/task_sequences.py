@@ -11,6 +11,9 @@ from . import sequence_ordering
 
 SCHEMA = "freya.sequence-task.v1"
 MODEL_SCHEMA = "freya.sequence-task.v2"
+CANCELLABLE_SCHEMA = "freya.sequence-task.v3"
+CANCELLABLE_MODEL_SCHEMA = "freya.sequence-task.v4"
+CANCELLABLE_SCHEMAS = (CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA)
 CHILDREN = {
     **{f"freya.brief-task.v{v}": "brief" for v in (1, 2, 3)},
     **{f"freya.json-check-task.v{v}": "check" for v in (1, 2, 3)},
@@ -29,6 +32,11 @@ TRANSITIONS = {
     "SUCCEEDED": {"RECOVERY_REQUIRED"}, "FAILED": set(), "RECOVERY_REQUIRED": set(),
 }
 CODES = {"INTERRUPTED_NO_AUTOMATIC_RESUME", "CHILD_ACTION_UNCERTAIN", "COMPLETED_CHILD_CHANGED"}
+CANCEL_PROFILE = {**PROFILE, "cancellation": "BETWEEN_STEP_ADMISSIONS"}
+CANCEL_TRANSITIONS = {k: set(v) for k, v in TRANSITIONS.items()}
+for _state in ("PREPARED", "STARTED", "STEP_SUCCEEDED"):
+    CANCEL_TRANSITIONS[_state].add("CANCELLED")
+CANCEL_TRANSITIONS["CANCELLED"] = set()
 
 
 def _hash(value):
@@ -39,9 +47,9 @@ def _step(index, child):
     return {"index": index, "task_id": child["task_id"], "child_plan_hash": child["plan_hash"]}
 
 
-def _journal(handle, digest, children):
+def _journal(handle, digest, children, *, cancellable=False):
     try:
-        events = _events(handle, digest, TRANSITIONS)
+        events = _events(handle, digest, CANCEL_TRANSITIONS if cancellable else TRANSITIONS)
     except (KeyError, TypeError):
         raise TaskError("INVALID_SEQUENCE_JOURNAL") from None
     completed, active = 0, None
@@ -69,7 +77,7 @@ def _journal(handle, digest, children):
 
 
 def _record_sequence(handle, events, digest, state, **detail):
-    _record(handle, events, digest, state, transitions=TRANSITIONS, **detail)
+    _record(handle, events, digest, state, transitions=CANCEL_TRANSITIONS if state == "CANCELLED" else TRANSITIONS, **detail)
 
 
 class SequenceService:
@@ -116,7 +124,9 @@ class SequenceService:
                 members[child["task_id"]] = (backend, handle, binding, events[-1]["state"])
             yield [members[c["task_id"]] for c in children]
 
-    def prepare(self, project, goal, steps, *, client=None, client_factory=None):
+    def prepare(self, project, goal, steps, *, client=None, client_factory=None, cancellable=False):
+        if type(cancellable) is not bool:
+            raise TaskError("INVALID_CANCELLATION_POLICY")
         if client is not None and client_factory is not None:
             raise TaskError("INVALID_SEQUENCE_MODEL_CONFIGURATION")
         if not _text(project, 80) or not _text(goal, 2000):
@@ -155,6 +165,9 @@ class SequenceService:
                     "project": canonical, "goal": goal.strip(), "children": children, "profile": dict(PROFILE)}
             if proposal is not None:
                 plan.update(schema=MODEL_SCHEMA, proposal=proposal)
+            if cancellable:
+                plan.update(schema=CANCELLABLE_MODEL_SCHEMA if proposal is not None else CANCELLABLE_SCHEMA,
+                            profile=dict(CANCEL_PROFILE))
             digest = sha256(encoded(plan))
             self.workspace.new(task_id)
             with self.workspace.task(task_id) as handle:
@@ -165,6 +178,10 @@ class SequenceService:
                             effect="Prepared an ordered fixed sequence; inspect the parent hash before running. No action performed.")
 
     def _load(self, handle, task_id, expected=None):
+        plan, digest = self._load_plan(handle, task_id, expected)
+        return plan, digest, _journal(handle, digest, plan["children"], cancellable=plan["schema"] in CANCELLABLE_SCHEMAS)
+
+    def _load_plan(self, handle, task_id, expected=None):
         if expected is not None and not _hash(expected):
             raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
         raw, _ = handle.read("plan.json", MAX_PLAN_BYTES)
@@ -174,10 +191,11 @@ class SequenceService:
         plan, digest = record["plan"], record["plan_hash"]
         if not isinstance(plan, dict) or not _hash(digest) or sha256(encoded(plan)) != digest or (expected is not None and expected != digest):
             raise TaskError("TASK_PLAN_HASH_MISMATCH")
-        modeled = plan.get("schema") == MODEL_SCHEMA
+        modeled = plan.get("schema") in (MODEL_SCHEMA, CANCELLABLE_MODEL_SCHEMA)
+        cancellable = plan.get("schema") in CANCELLABLE_SCHEMAS
         if (set(plan) != {"schema", "task_id", "vault_root", "project", "goal", "children", "profile"} | ({"proposal"} if modeled else set()) or
-                plan["schema"] not in (SCHEMA, MODEL_SCHEMA) or plan["task_id"] != task_id or
-                plan["vault_root"] != str(self.context.root) or encoded(plan["profile"]) != encoded(PROFILE) or
+                plan["schema"] not in (SCHEMA, MODEL_SCHEMA, *CANCELLABLE_SCHEMAS) or plan["task_id"] != task_id or
+                plan["vault_root"] != str(self.context.root) or encoded(plan["profile"]) != encoded(CANCEL_PROFILE if cancellable else PROFILE) or
                 not _text(plan["project"], 80) or not _text(plan["goal"], 2000) or plan["goal"] != plan["goal"].strip()):
             raise TaskError("INVALID_SEQUENCE_PLAN")
         children = plan["children"]
@@ -193,7 +211,41 @@ class SequenceService:
             raise TaskError("DUPLICATE_SEQUENCE_CHILD")
         if modeled:
             sequence_ordering.validate(plan["proposal"], plan["project"], plan["goal"], children)
-        return plan, digest, _journal(handle, digest, children)
+        return plan, digest
+
+    def _cancel_request(self, handle, task_id, digest):
+        raw, _ = handle.read("cancel.json", 4096)
+        expected = {"schema": "freya.sequence-cancel.v1", "task_id": task_id, "plan_hash": digest}
+        if raw is not None and encoded(decode(raw)) != encoded(expected):
+            raise TaskError("INVALID_SEQUENCE_CANCEL_REQUEST")
+        return raw is not None
+
+    def cancel(self, task_id, expected_plan):
+        if expected_plan is None:
+            raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
+        with self.workspace.task(task_id, control=True) as handle:
+            plan, digest = self._load_plan(handle, task_id, expected_plan)
+            if plan["schema"] not in CANCELLABLE_SCHEMAS:
+                raise TaskError("SEQUENCE_NOT_CANCELLABLE")
+            existed = self._cancel_request(handle, task_id, digest)
+            if not existed:
+                handle.create("cancel.json", encoded({"schema":"freya.sequence-cancel.v1", "task_id":task_id, "plan_hash":digest}))
+            return {"task_id":task_id, "plan_hash":digest, "status":"CANCEL_REQUESTED", "replayed":existed,
+                    "effect":"Request recorded; an admitted child may finish. Inspect the sequence for its outcome.",
+                    "canonical_operations":0, "model_called":False}
+
+    def _admit(self, handle, plan, digest, events, index=None, child=None):
+        if plan["schema"] not in CANCELLABLE_SCHEMAS:
+            if child is not None:
+                _record_sequence(handle, events, digest, "STEP_STARTED", **_step(index, child))
+            return True
+        with self.workspace.task(plan["task_id"], control=True) as control:
+            if self._cancel_request(control, plan["task_id"], digest):
+                _record_sequence(handle, events, digest, "CANCELLED")
+                return False
+            if child is not None:
+                _record_sequence(handle, events, digest, "STEP_STARTED", **_step(index, child))
+            return True
 
     def _result(self, task_id, digest, journal, **extra):
         return {"task_id": task_id, "plan_hash": digest, "status": journal[-1]["state"],
@@ -205,7 +257,12 @@ class SequenceService:
     def inspect(self, task_id):
         with self.workspace.task(task_id) as handle:
             plan, digest, events = self._load(handle, task_id)
+            cancellation = None
+            if plan["schema"] in CANCELLABLE_SCHEMAS:
+                with self.workspace.task(task_id, control=True) as control:
+                    cancellation = self._cancel_request(control, task_id, digest)
             return self._result(task_id, digest, events, plan=plan, events=events,
+                                cancellation_requested=cancellation,
                                 child_freshness="NOT_CHECKED",
                                 recovery="Inspect children individually; parent recovery cannot remove outputs or resume work.")
 
@@ -218,7 +275,7 @@ class SequenceService:
             if state in {"STARTED", "STEP_STARTED", "STEP_SUCCEEDED"}:
                 _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_RESUME")
                 return self._result(task_id, digest, events)
-            if state in {"FAILED", "RECOVERY_REQUIRED"}:
+            if state in {"FAILED", "RECOVERY_REQUIRED", "CANCELLED"}:
                 return self._result(task_id, digest, events, replayed=True, child_freshness="NOT_RECHECKED")
             if state == "SUCCEEDED":
                 try:
@@ -234,12 +291,15 @@ class SequenceService:
                         raise
                     _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_CHILD_CHANGED")
                 return self._result(task_id, digest, events, replayed=True, child_freshness="NOT_RECHECKED")
+            if not self._admit(handle, plan, digest, events):
+                return self._result(task_id, digest, events, replayed=False)
             with self._members(plan["children"]) as members:
                 if any(m[3] != "PREPARED" for m in members):
                     raise TaskError("SEQUENCE_REQUIRES_PREPARED_CHILDREN")
                 _record_sequence(handle, events, digest, "STARTED")
                 for index, (backend, child_handle, child, _) in enumerate(members):
-                    _record_sequence(handle, events, digest, "STEP_STARTED", **_step(index, child))
+                    if not self._admit(handle, plan, digest, events, index, child):
+                        break
                     try:
                         result = backend._run_locked(child_handle, child["task_id"], child["plan_hash"])
                         if result["status"] == "FAILED":

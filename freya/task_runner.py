@@ -4,7 +4,7 @@ from .tasks import TaskService
 from .terminal_tasks import JsonCheckService, SCHEMA, SELECTED_SCHEMA, SERVICE_SELECTED_SCHEMA
 from .task_selection import prepare_goal
 from .service_tasks import GitHubCheckService, SCHEMA as SERVICE_SCHEMA, SELECTED_SCHEMA as SELECTED_SERVICE_SCHEMA
-from .task_sequences import SequenceService, SCHEMA as SEQUENCE_SCHEMA, MODEL_SCHEMA
+from .task_sequences import SequenceService, SCHEMA as SEQUENCE_SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMAS
 
 
 class TaskRunner:
@@ -46,7 +46,7 @@ class TaskRunner:
             return self.check
         if schema in {SERVICE_SCHEMA, SELECTED_SERVICE_SCHEMA}:
             return self.github
-        if schema in {SEQUENCE_SCHEMA, MODEL_SCHEMA}:
+        if schema in {SEQUENCE_SCHEMA, MODEL_SCHEMA, *CANCELLABLE_SCHEMAS}:
             return self.sequence
         raise TaskError("UNSUPPORTED_TASK_PLAN")
 
@@ -61,3 +61,6 @@ class TaskRunner:
 
     def recover(self, task_id, expected_plan):
         return self._backend(task_id).recover(task_id, expected_plan)
+
+    def cancel(self, task_id, expected_plan):
+        return self.sequence.cancel(task_id, expected_plan)
