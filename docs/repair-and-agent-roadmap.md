@@ -89,6 +89,25 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Service checks in scoped goal selection (milestone-2 slice) — 2 December
+
+[Service goal selection](service-selection.md) adds the fixed public GitHub check
+to the explicit capability allowlist. Complete operator scope is validated before
+credentials; preparation performs no GitHub requests. Selection receipt v2 binds
+the catalog, fixed profile and exact remote scope. Selected brief/JSON v3 and
+GitHub v2 plans preserve all older schema contracts and require an inspected hash
+before execution. Selection can choose one capability or clarify; it cannot supply
+arguments or run actions.
+
+**1042 pytest tests and eight standalone suites pass**, with 50 new cases,
+fresh installed-package flows, processing budgets and isolated release preparation.
+An isolated anonymous selected-service trial passed run, independent verification
+and network-free replay with unchanged source/database bytes. OpenAI transport was
+tested with synthetic HTTP; live model selection was not exercised because no
+local credential configuration was available. Production remains PLAN_ONLY without
+activation. Bounded multi-action planning, milestone-3 cancellation/resume and
+broader project evaluation remain open.
+
 - [x] Record the baseline, reproduced defects, repair order and post-repair milestones.
 - [x] Close R1–R3 and publish validation results.
 - [x] Close R4–R5 and R8.

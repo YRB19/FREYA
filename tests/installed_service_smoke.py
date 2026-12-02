@@ -54,22 +54,28 @@ def validate(base):
         return result
 
     with patch("urllib.request.OpenerDirector.open", open_http):
-        for outcome, status, code in [("success", "SUCCEEDED", 0), ("failure", "FAILED", 2)]:
+        for selected, outcome, status, code in [(False, "success", "SUCCEEDED", 0), (False, "failure", "FAILED", 2),
+                                                (True, "success", "SUCCEEDED", 0), (True, "failure", "FAILED", 2)]:
             conclusion[0] = outcome
             prior = len(calls)
-            task = invoke("prepare-github", "Lumen", "--repository", "owner/repo", "--run-id", "123",
-                          "--attempt", "1", "--head-sha", scope["head_sha"])
+            start = (["prepare-goal", "Lumen", "Check a pinned workflow.", "--allow", "github-check", "--ask"] if selected
+                     else ["prepare-github", "Lumen"])
+            task = invoke(*start, "--repository", "owner/repo", "--run-id", "123", "--attempt", "1", "--head-sha", scope["head_sha"])
             task_id, digest = task["task_id"], task["plan_hash"]
-            assert len(calls) == prior and invoke("show", task_id)["status"] == "PREPARED"
+            plan = invoke("show", task_id)["plan"]
+            assert plan["schema"] == ("freya.github-check-task.v2" if selected else "freya.github-check-task.v1")
+            if selected:
+                assert plan["selection"]["schema"] == "freya.task-selection.v2" and not task["model_called"]
+            assert len(calls) == prior
             assert invoke("run", task_id, "--expected-plan", digest, expected=code)["status"] == status
             assert len(calls) == prior + 2
             verification = invoke("verify", task_id, expected=code)["verification"]
             assert verification["read_back"] == "MATCH" and verification["independent_fetch"] == "MATCH"
             assert invoke("run", task_id, "--expected-plan", digest, expected=code)["replayed"]
             assert len(calls) == prior + 3
-            results.append({"status": status, "replayed_without_network": True, "verification": verification})
+            results.append({"status": status, "selected": selected, "replayed_without_network": True, "verification": verification})
     assert hashlib.sha256(db.read_bytes()).hexdigest() == fingerprint and list(root.iterdir()) == []
-    return {"schema": "freya.installed-service-validation.v1", "python": sys.version, "results": results,
+    return {"schema": "freya.installed-service-validation.v2", "python": sys.version, "results": results,
             "synthetic_http_requests": len(calls), "external_requests": 0, "remote_writes": 0,
             "database_and_sources_unchanged": True, "canonical_operations": 0, "production_operations": 0}
 

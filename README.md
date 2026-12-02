@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Scoped service goal selection — 2 December 2026
+
+The [goal selector now includes public GitHub checks](docs/service-selection.md)
+with an explicit repository, run, attempt and commit. Preparation stays offline;
+an inspected plan authorizes one fixed task. Existing plan and receipt versions
+retain their contracts. **1042 tests and eight standalone suites pass**, including
+50 new cases, fresh installed CLI flows and an isolated live public-service trial.
+Production remains PLAN_ONLY without deployment. Live OpenAI selection was not
+exercised in this batch; bounded multi-action planning remains ahead.
+
 ## Bounded public service checks — 2 December 2026
 
 The [public GitHub Actions task](docs/service-checks.md) checks one explicit run

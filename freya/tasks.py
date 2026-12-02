@@ -64,16 +64,17 @@ def _plan(handle, task_id, expected=None):
         raise TaskError("TASK_PLAN_HASH_MISMATCH")
     if not isinstance(plan.get("schema"), str):
         raise TaskError("UNSUPPORTED_TASK_PLAN")
-    selected = plan["schema"] == "freya.brief-task.v2"
+    selected = plan["schema"] in {"freya.brief-task.v2", "freya.brief-task.v3"}
     fields = {"schema", "task_id", "vault_root", "request", "packet", "response", "model_metrics",
               "model_called", "tools", "artifact"} | ({"selection"} if selected else set())
-    if (set(plan) != fields or plan["schema"] not in {"freya.brief-task.v1", "freya.brief-task.v2"} or
+    if (set(plan) != fields or plan["schema"] not in {"freya.brief-task.v1", "freya.brief-task.v2", "freya.brief-task.v3"} or
             plan["task_id"] != task_id or plan["tools"] != list(TOOLS)):
         raise TaskError("UNSUPPORTED_TASK_PLAN")
     if not isinstance(plan["request"], dict) or set(plan["request"]) != {"project", "goal", "query", "limit"}:
         raise TaskError("INVALID_EVIDENCE_TOOL_INPUT")
     if selected:
-        validate_selection(plan["selection"], tool="brief", snapshot=sha256(encoded(plan["packet"])), binding=plan["request"])
+        validate_selection(plan["selection"], tool="brief", snapshot=sha256(encoded(plan["packet"])), binding=plan["request"],
+                           schema="freya.task-selection.v2" if plan["schema"] == "freya.brief-task.v3" else "freya.task-selection.v1")
         if plan["model_called"] is not False or plan["model_metrics"] is not None:
             raise TaskError("SELECTION_DRAFTING_MUST_BE_OFFLINE")
     artifact = plan["artifact"]
@@ -155,7 +156,8 @@ class TaskService:
                 "tools": list(TOOLS), "artifact": {"filename": ARTIFACT, "content": content,
                     "sha256": sha256(body), "bytes": len(body)}}
         if selection is not None:
-            plan.update(schema="freya.brief-task.v2", selection=selection)
+            plan.update(schema="freya.brief-task.v2" if selection["schema"] == "freya.task-selection.v1" else "freya.brief-task.v3",
+                        selection=selection)
         digest = sha256(encoded(plan))
         raw = encoded({"plan": plan, "plan_hash": digest})
         if len(raw) > MAX_PLAN_BYTES:

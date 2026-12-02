@@ -1,5 +1,9 @@
 # Bounded goal-to-task selection
 
+The goal selector also supports [explicitly scoped GitHub checks](service-selection.md).
+That extension uses new receipt/plan versions; the original two-capability
+contracts below remain supported.
+
 Implementation plan recorded before code, 2 December 2026.
 
 Add `prepare-goal` to select one existing fixed task: a source-cited brief or a

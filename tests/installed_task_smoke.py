@@ -75,8 +75,23 @@ def validate(base):
         assert invoke("verify", task_id)["status"] == "SUCCEEDED"
         assert invoke("run", task_id, "--expected-plan", digest)["replayed"]
         selections.append({"tool": tool, "status": "SUCCEEDED", "replayed": True, "model_called": False})
+    service_scope = [*scope, "--allow", "github-check", "--repository", "owner/repo", "--run-id", "123",
+                     "--attempt", "1", "--head-sha", "a" * 40]
+    pending = invoke("prepare-goal", "Lumen", "Choose within the full scope.", *service_scope, expected_code=2)
+    assert pending["status"] == "SELECTION_REQUIRED" and len(pending["candidates"]) == 3
+    for tool in ("brief", "json-check"):
+        task = invoke("prepare-goal", "Lumen", "Use the explicitly selected capability.", *service_scope, "--select", tool)
+        task_id, digest = task["task_id"], task["plan_hash"]
+        assert task["selection"]["schema"] == "freya.task-selection.v2"
+        plan = invoke("show", task_id)["plan"]
+        assert plan["schema"].endswith(".v3") and not task["model_called"]
+        assert invoke("run", task_id, "--expected-plan", digest)["status"] == "SUCCEEDED"
+        assert invoke("verify", task_id)["status"] == "SUCCEEDED"
+        assert invoke("run", task_id, "--expected-plan", digest)["replayed"]
+        selections.append({"tool": tool, "receipt_schema": "freya.task-selection.v2", "status": "SUCCEEDED",
+                           "replayed": True, "model_called": False})
     assert before == fingerprint() and not (root / "Notion").exists()
-    return {"schema": "freya.installed-task-selection-validation.v1", "python": sys.version,
+    return {"schema": "freya.installed-task-selection-validation.v2", "python": sys.version,
             "checks": results, "selections": selections, "source_and_database_unchanged": True,
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
 

@@ -1,9 +1,9 @@
 """Dispatch fixed local/service tasks with operator-scoped goal selection."""
 from .task_tools import MAX_PLAN_BYTES, TaskError, decode
 from .tasks import TaskService
-from .terminal_tasks import JsonCheckService, SCHEMA, SELECTED_SCHEMA
+from .terminal_tasks import JsonCheckService, SCHEMA, SELECTED_SCHEMA, SERVICE_SELECTED_SCHEMA
 from .task_selection import prepare_goal
-from .service_tasks import GitHubCheckService, SCHEMA as SERVICE_SCHEMA
+from .service_tasks import GitHubCheckService, SCHEMA as SERVICE_SCHEMA, SELECTED_SCHEMA as SELECTED_SERVICE_SCHEMA
 
 
 class TaskRunner:
@@ -35,11 +35,11 @@ class TaskRunner:
         # the plan under its lease before any operation, including the hash.
         if not isinstance(schema, str):
             raise TaskError("UNSUPPORTED_TASK_PLAN")
-        if schema in {"freya.brief-task.v1", "freya.brief-task.v2"}:
+        if schema in {"freya.brief-task.v1", "freya.brief-task.v2", "freya.brief-task.v3"}:
             return self.brief
-        if schema in {SCHEMA, SELECTED_SCHEMA}:
+        if schema in {SCHEMA, SELECTED_SCHEMA, SERVICE_SELECTED_SCHEMA}:
             return self.check
-        if schema == SERVICE_SCHEMA:
+        if schema in {SERVICE_SCHEMA, SELECTED_SERVICE_SCHEMA}:
             return self.github
         raise TaskError("UNSUPPORTED_TASK_PLAN")
 

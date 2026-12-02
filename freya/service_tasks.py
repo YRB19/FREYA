@@ -8,9 +8,11 @@ from . import github_check
 from .review import _redact
 from .task_tools import TaskError, MAX_ARTIFACT_BYTES, MAX_PLAN_BYTES, decode, encoded, sha256
 from .tasks import _events, _record
+from .task_selection import validate_selection
 
 
 SCHEMA = "freya.github-check-task.v1"
+SELECTED_SCHEMA = "freya.github-check-task.v2"
 ARTIFACT = "service.json"
 AUTHORITY = "REMOTE_GITHUB_METADATA_ONLY"
 TOOLS = [
@@ -76,14 +78,21 @@ class GitHubCheckService:
     def __init__(self, context, workspace):
         self.context, self.workspace = context, workspace
 
-    def prepare(self, project, repository, run_id, attempt, head_sha):
+    def prepare(self, project, repository, run_id, attempt, head_sha, *, selection=None):
         scope = github_check.request(repository, run_id, attempt, head_sha)
         catalog = github_check.catalog_snapshot(self.context, project)
+        profile = dict(github_check.PROFILE)
+        if selection is not None:
+            snapshot = {"project": catalog["project"], "catalog": catalog, "request": scope, "profile": profile}
+            validate_selection(selection, tool="github-check", snapshot=sha256(encoded(snapshot)),
+                               binding={"project": catalog["project"], "github": scope}, schema="freya.task-selection.v2")
         task_id = "task-" + uuid.uuid4().hex
         plan = {"schema": SCHEMA, "task_id": task_id, "vault_root": str(self.context.root),
-                "catalog": catalog, "request": scope, "profile": github_check.PROFILE, "tools": TOOLS,
+                "catalog": catalog, "request": scope, "profile": profile, "tools": TOOLS,
                 "artifact": {"filename": ARTIFACT, "max_bytes": MAX_ARTIFACT_BYTES},
                 "expectation": "success", "scope_authority": "OPERATOR_SUPPLIED_REMOTE_SCOPE"}
+        if selection is not None:
+            plan.update(schema=SELECTED_SCHEMA, selection=selection)
         digest = sha256(encoded(plan))
         raw = encoded({"plan": plan, "plan_hash": digest})
         if len(raw) > MAX_PLAN_BYTES:
@@ -105,8 +114,11 @@ class GitHubCheckService:
         plan, digest = record["plan"], record["plan_hash"]
         if not isinstance(plan, dict) or sha256(encoded(plan)) != digest or (expected is not None and expected != digest):
             raise TaskError("TASK_PLAN_HASH_MISMATCH")
-        fields = {"schema", "task_id", "vault_root", "catalog", "request", "profile", "tools", "artifact", "expectation", "scope_authority"}
-        if (set(plan) != fields or plan["schema"] != SCHEMA or plan["task_id"] != task_id or
+        if not isinstance(plan.get("schema"), str):
+            raise TaskError("UNSUPPORTED_TASK_PLAN")
+        selected = plan["schema"] == SELECTED_SCHEMA
+        fields = {"schema", "task_id", "vault_root", "catalog", "request", "profile", "tools", "artifact", "expectation", "scope_authority"} | ({"selection"} if selected else set())
+        if (set(plan) != fields or plan["schema"] not in {SCHEMA, SELECTED_SCHEMA} or plan["task_id"] != task_id or
                 plan["tools"] != TOOLS or plan["profile"] != github_check.PROFILE or
                 plan["artifact"] != {"filename": ARTIFACT, "max_bytes": MAX_ARTIFACT_BYTES} or
                 plan["expectation"] != "success" or plan["scope_authority"] != "OPERATOR_SUPPLIED_REMOTE_SCOPE"):
@@ -119,6 +131,10 @@ class GitHubCheckService:
                 not isinstance(catalog["catalog_hash"], str) or not re.fullmatch(r"[a-f0-9]{64}", catalog["catalog_hash"])):
             raise TaskError("INVALID_SERVICE_CATALOG")
         github_check.validate_request(plan["request"])
+        if selected:
+            snapshot = {"project": catalog["project"], "catalog": catalog, "request": plan["request"], "profile": plan["profile"]}
+            validate_selection(plan["selection"], tool="github-check", snapshot=sha256(encoded(snapshot)),
+                               binding={"project": catalog["project"], "github": plan["request"]}, schema="freya.task-selection.v2")
         return plan, digest, _events(handle, digest, TRANSITIONS)
 
     def _current(self, plan):

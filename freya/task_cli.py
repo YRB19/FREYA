@@ -53,12 +53,16 @@ def main(argv=None):
     goal = commands.add_parser("prepare-goal", help="Select one fixed task within explicitly allowed capabilities and inputs")
     goal.add_argument("project")
     goal.add_argument("goal")
-    goal.add_argument("--allow", choices=("brief", "json-check"), action="append", required=True, dest="allowed")
+    goal.add_argument("--allow", choices=("brief", "json-check", "github-check"), action="append", required=True, dest="allowed")
     goal.add_argument("--query", help="Literal evidence query for an allowed brief")
     goal.add_argument("--limit", type=int, default=20)
     goal.add_argument("--file", action="append", dest="files", help="Explicit JSON path for an allowed check (repeatable)")
+    goal.add_argument("--repository", help="Explicit public owner/repository for an allowed GitHub check")
+    goal.add_argument("--run-id", type=int)
+    goal.add_argument("--attempt", type=int)
+    goal.add_argument("--head-sha", help="Expected commit for an allowed GitHub check")
     choice = goal.add_mutually_exclusive_group()
-    choice.add_argument("--select", choices=("brief", "json-check"), help="Choose an allowed capability without a model")
+    choice.add_argument("--select", choices=("brief", "json-check", "github-check"), help="Choose an allowed capability without a model")
     choice.add_argument("--ask", action="store_true", help="Opt in to bounded OpenAI capability selection")
     goal.add_argument("--config", type=Path)
     for command in ("show", "verify", "run", "recover"):
@@ -78,7 +82,9 @@ def main(argv=None):
         elif args.command == "prepare-github":
             result = service.prepare_github(args.project, args.repository, args.run_id, args.attempt, args.head_sha)
         elif args.command == "prepare-goal":
+            github_scope = {"repository": args.repository, "run_id": args.run_id, "attempt": args.attempt, "head_sha": args.head_sha}
             result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,
+                                         github=github_scope if any(v is not None for v in github_scope.values()) else None,
                                          limit=args.limit, select=args.select,
                                          client_factory=(lambda: _client(args.config)) if args.ask else None)
         elif args.command == "show":

@@ -1,5 +1,9 @@
 # Public GitHub Actions checks
 
+The [scoped goal selector](service-selection.md) now includes this fixed service
+check using a new selected-plan version. The standalone version-1 contract and
+its original implementation plan below remain supported.
+
 Implementation plan recorded before code, 2 December 2026.
 
 Add one explicit service task: inspect a specified public GitHub Actions run

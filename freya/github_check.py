@@ -52,6 +52,13 @@ def catalog_snapshot(context, project):
     return {"project": names[0], "catalog_hash": sha256(encoded({"registry_hash": catalog.hash, "targets": catalog.targets}))}
 
 
+def selection_snapshot(context, project, scope):
+    """Local eligibility only; never query remote existence or status."""
+    validate_request(scope)
+    catalog = catalog_snapshot(context, project)
+    return {"project": catalog["project"], "catalog": catalog, "request": dict(scope), "profile": dict(PROFILE)}
+
+
 def endpoint(scope):
     validate_request(scope)
     return "https://api.github.com" + PROFILE["endpoint"].format(**scope)

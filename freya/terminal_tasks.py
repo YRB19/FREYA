@@ -13,6 +13,7 @@ from .task_selection import validate_selection
 
 SCHEMA = "freya.json-check-task.v1"
 SELECTED_SCHEMA = "freya.json-check-task.v2"
+SERVICE_SELECTED_SCHEMA = "freya.json-check-task.v3"
 ARTIFACT = "check.json"
 TOOLS = [
     {"name": "repository_json", "effect": "read_only", "max_calls_per_run": 3,
@@ -81,7 +82,8 @@ class JsonCheckService:
                 "manifest": manifest, "profile": terminal.profile(), "tools": TOOLS,
                 "artifact": {"filename": ARTIFACT, "max_bytes": MAX_ARTIFACT_BYTES}}
         if selection is not None:
-            plan.update(schema=SELECTED_SCHEMA, selection=selection)
+            plan.update(schema=SELECTED_SCHEMA if selection["schema"] == "freya.task-selection.v1" else SERVICE_SELECTED_SCHEMA,
+                        selection=selection)
         digest = sha256(encoded(plan))
         raw = encoded({"plan": plan, "plan_hash": digest})
         if len(raw) > MAX_PLAN_BYTES:
@@ -106,9 +108,9 @@ class JsonCheckService:
             raise TaskError("TASK_PLAN_HASH_MISMATCH")
         if not isinstance(plan.get("schema"), str):
             raise TaskError("UNSUPPORTED_TASK_PLAN")
-        selected = plan["schema"] == SELECTED_SCHEMA
+        selected = plan["schema"] in {SELECTED_SCHEMA, SERVICE_SELECTED_SCHEMA}
         fields = {"schema", "task_id", "vault_root", "manifest", "profile", "tools", "artifact"} | ({"selection"} if selected else set())
-        if (set(plan) != fields or plan["schema"] not in {SCHEMA, SELECTED_SCHEMA} or plan["task_id"] != task_id or plan["tools"] != TOOLS or
+        if (set(plan) != fields or plan["schema"] not in {SCHEMA, SELECTED_SCHEMA, SERVICE_SELECTED_SCHEMA} or plan["task_id"] != task_id or plan["tools"] != TOOLS or
                 plan["artifact"] != {"filename": ARTIFACT, "max_bytes": MAX_ARTIFACT_BYTES}):
             raise TaskError("UNSUPPORTED_TASK_PLAN")
         if plan["vault_root"] != str(self.context.root):
@@ -121,7 +123,8 @@ class JsonCheckService:
             raise TaskError("INVALID_JSON_CHECK_MANIFEST")
         if selected:
             validate_selection(plan["selection"], tool="json-check", snapshot=sha256(encoded(manifest)), binding={
-                "project": manifest["project"], "paths": [f["path"] for f in manifest["files"]]})
+                "project": manifest["project"], "paths": [f["path"] for f in manifest["files"]]},
+                schema="freya.task-selection.v2" if plan["schema"] == SERVICE_SELECTED_SCHEMA else "freya.task-selection.v1")
         return plan, digest, _events(handle, digest, TRANSITIONS)
 
     def _current(self, plan):
