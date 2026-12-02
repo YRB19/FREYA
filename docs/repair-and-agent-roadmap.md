@@ -89,6 +89,28 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Bounded fixed-task sequences (milestone-2 slice) — 2 December
+
+[Task sequences](task-sequences.md) bind two or three prepared child task hashes
+in an explicit operator order, with a new strict parent schema. All children must
+be PREPARED in one project/vault/workspace. Every child lease and plan validation
+is acquired before the first action; existing backend actions and verifiers run
+under those held leases. Durable ordered receipts, fail-stop behavior and bounded
+resource counts prevent later actions after a failed or uncertain step. Completed
+replay verifies child artifact integrity without actions or networking; interrupted
+parents require inspection and never resume automatically. Earlier successful
+outputs remain available; this is not an atomic rollback transaction.
+
+**1119 pytest cases and eight standalone suites pass**, including 77 new cases,
+all mixed orders and eight existing child schemas, concurrency, receipt/hash
+binding, interruption and owned child recovery. Fresh installed CLI flows,
+processing budgets and isolated release preparation pass. A live JSON → public
+GitHub sequence stopped with FAILED on HTTP 403 after the JSON task succeeded;
+full successful live execution remains unvalidated. OpenCode returned quota HTTP
+429; local review and verified Git fallback are recorded. No production activation,
+canonical change or recovery-history mutation occurred. Model-suggested bounded
+sequences and milestone-3 cancellation/resume remain open.
+
 ### Service checks in scoped goal selection (milestone-2 slice) — 2 December
 
 [Service goal selection](service-selection.md) adds the fixed public GitHub check

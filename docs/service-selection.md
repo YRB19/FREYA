@@ -1,5 +1,8 @@
 # Service checks in scoped goal selection
 
+[Bounded task sequences](task-sequences.md) can now compose two or three inspected
+prepared tasks in an explicit operator order, preserving their existing contracts.
+
 Implementation plan recorded before code, 2 December 2026.
 
 Extend `prepare-goal` with one capability, `github-check`, using the existing

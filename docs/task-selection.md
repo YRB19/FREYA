@@ -1,5 +1,8 @@
 # Bounded goal-to-task selection
 
+[Bounded task sequences](task-sequences.md) can now compose two or three inspected
+prepared tasks in an explicit operator order, preserving their existing contracts.
+
 The goal selector also supports [explicitly scoped GitHub checks](service-selection.md).
 That extension uses new receipt/plan versions; the original two-capability
 contracts below remain supported.

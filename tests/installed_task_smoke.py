@@ -90,9 +90,28 @@ def validate(base):
         assert invoke("run", task_id, "--expected-plan", digest)["replayed"]
         selections.append({"tool": tool, "receipt_schema": "freya.task-selection.v2", "status": "SUCCEEDED",
                            "replayed": True, "model_called": False})
+    sequences = []
+    for failing in (False, True):
+        first = invoke("prepare-check", "Lumen", "--file", str((invalid if failing else valid).relative_to(root)))
+        brief = invoke("prepare", "Lumen", "Quote the recorded database choice.", "--query", "PostgreSQL")
+        last = invoke("prepare-check", "Lumen", "--file", str(valid.relative_to(root)))
+        children = [first, brief, last]
+        steps = [value for t in children for value in ("--step", t["task_id"], t["plan_hash"])]
+        parent = invoke("prepare-sequence", "Lumen", "Check configuration, quote the choice and check again.", *steps)
+        task_id, digest = parent["task_id"], parent["plan_hash"]
+        assert invoke("show", task_id)["plan"]["schema"] == "freya.sequence-task.v1"
+        assert all(invoke("show", t["task_id"])["status"] == "PREPARED" for t in children)
+        status, code = ("FAILED", 2) if failing else ("SUCCEEDED", 0)
+        assert invoke("run", task_id, "--expected-plan", digest, expected_code=code)["status"] == status
+        if failing:
+            assert all(invoke("show", t["task_id"])["status"] == "PREPARED" for t in children[1:])
+        else:
+            assert len(invoke("verify", task_id)["verification"]) == 3
+        assert invoke("run", task_id, "--expected-plan", digest, expected_code=code)["replayed"]
+        sequences.append({"status": status, "steps": 3, "replayed": True, "later_children_untouched_on_failure": failing})
     assert before == fingerprint() and not (root / "Notion").exists()
-    return {"schema": "freya.installed-task-selection-validation.v2", "python": sys.version,
-            "checks": results, "selections": selections, "source_and_database_unchanged": True,
+    return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
+            "checks": results, "selections": selections, "sequences": sequences, "source_and_database_unchanged": True,
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
 
 

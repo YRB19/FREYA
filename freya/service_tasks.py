@@ -155,62 +155,68 @@ class GitHubCheckService:
         if expected_plan is None:
             raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
         with self.workspace.task(task_id) as handle:
-            plan, digest, events = self._load(handle, task_id, expected_plan)
-            state = events[-1]["state"]
-            if state in {"SUCCEEDED", "FAILED"}:
-                try:
-                    integrity = _integrity(handle, events, plan, digest)[1] if _created(events) else None
-                    if integrity is None and handle.read(ARTIFACT, MAX_ARTIFACT_BYTES)[0] is not None:
-                        raise TaskError("UNOWNED_ARTIFACT")
-                except Exception:
-                    _record_service(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_ARTIFACT_CHANGED")
-                    return self._result(task_id, digest, events)
-                return self._result(task_id, digest, events, replayed=True, verification=integrity, remote_freshness="NOT_RECHECKED")
-            if state in {"STARTED", "CREATED"}:
-                _record_service(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_REPLAY")
-                return self._result(task_id, digest, events)
-            if state == "RECOVERY_REQUIRED":
-                return self._result(task_id, digest, events)
-            if state != "PREPARED":
-                raise TaskError("TASK_TERMINAL_PREPARE_NEW_TASK")
-            started, write_attempted = time.monotonic(), False
-            _record_service(handle, events, digest, "STARTED")
+            return self._run_locked(handle, task_id, expected_plan)
+
+    def _run_locked(self, handle, task_id, expected_plan):
+        plan, digest, events = self._load(handle, task_id, expected_plan)
+        state = events[-1]["state"]
+        if state in {"SUCCEEDED", "FAILED"}:
             try:
-                self._current(plan)
-                client = github_check.GitHubAttemptClient()
-                result = client.fetch(plan["request"])
-                report = {"schema": "freya.github-check-artifact.v1", "task_id": task_id, "plan_hash": digest,
-                          "project": plan["catalog"]["project"], "result": result, "authority": AUTHORITY}
-                data = encoded(report)
-                write_attempted = True
-                ownership = handle.create(ARTIFACT, data)
-                _record_service(handle, events, digest, "CREATED", ownership=ownership, sha256=sha256(data), bytes=len(data))
-                saved, integrity = _integrity(handle, events, plan, digest)
-                if encoded(saved) != data or saved["result"] != client.fetch(plan["request"]):
-                    raise TaskError("REMOTE_GITHUB_RESULT_CHANGED")
-                self._current(plan)
-                passed = result["conclusion"] == plan["expectation"]
-                _record_service(handle, events, digest, "SUCCEEDED" if passed else "FAILED",
-                    code="EXPECTED_CONCLUSION_MATCH" if passed else "GITHUB_CONCLUSION_NOT_SUCCESS", verification=integrity,
-                    remote_freshness="MATCH", independent_fetch="MATCH", remote_requests=2,
-                    elapsed_ms=round((time.monotonic() - started) * 1000), tool_calls={t["name"]: t["max_calls_per_run"] for t in TOOLS})
-            except Exception as exc:
-                code = ("ARTIFACT_ALREADY_EXISTS" if isinstance(exc, FileExistsError) else str(exc)
-                        if isinstance(exc, TaskError) else "SERVICE_TOOL_FAILED_DETAILS_WITHHELD")
-                _record_service(handle, events, digest, "RECOVERY_REQUIRED" if write_attempted else "FAILED", code=code)
-            return self._result(task_id, digest, events, receipt=events[-1]["detail"], replayed=False)
+                integrity = _integrity(handle, events, plan, digest)[1] if _created(events) else None
+                if integrity is None and handle.read(ARTIFACT, MAX_ARTIFACT_BYTES)[0] is not None:
+                    raise TaskError("UNOWNED_ARTIFACT")
+            except Exception:
+                _record_service(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_ARTIFACT_CHANGED")
+                return self._result(task_id, digest, events)
+            return self._result(task_id, digest, events, replayed=True, verification=integrity, remote_freshness="NOT_RECHECKED")
+        if state in {"STARTED", "CREATED"}:
+            _record_service(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_REPLAY")
+            return self._result(task_id, digest, events)
+        if state == "RECOVERY_REQUIRED":
+            return self._result(task_id, digest, events)
+        if state != "PREPARED":
+            raise TaskError("TASK_TERMINAL_PREPARE_NEW_TASK")
+        started, write_attempted = time.monotonic(), False
+        _record_service(handle, events, digest, "STARTED")
+        try:
+            self._current(plan)
+            client = github_check.GitHubAttemptClient()
+            result = client.fetch(plan["request"])
+            report = {"schema": "freya.github-check-artifact.v1", "task_id": task_id, "plan_hash": digest,
+                      "project": plan["catalog"]["project"], "result": result, "authority": AUTHORITY}
+            data = encoded(report)
+            write_attempted = True
+            ownership = handle.create(ARTIFACT, data)
+            _record_service(handle, events, digest, "CREATED", ownership=ownership, sha256=sha256(data), bytes=len(data))
+            saved, integrity = _integrity(handle, events, plan, digest)
+            if encoded(saved) != data or saved["result"] != client.fetch(plan["request"]):
+                raise TaskError("REMOTE_GITHUB_RESULT_CHANGED")
+            self._current(plan)
+            passed = result["conclusion"] == plan["expectation"]
+            _record_service(handle, events, digest, "SUCCEEDED" if passed else "FAILED",
+                code="EXPECTED_CONCLUSION_MATCH" if passed else "GITHUB_CONCLUSION_NOT_SUCCESS", verification=integrity,
+                remote_freshness="MATCH", independent_fetch="MATCH", remote_requests=2,
+                elapsed_ms=round((time.monotonic() - started) * 1000), tool_calls={t["name"]: t["max_calls_per_run"] for t in TOOLS})
+        except Exception as exc:
+            code = ("ARTIFACT_ALREADY_EXISTS" if isinstance(exc, FileExistsError) else str(exc)
+                    if isinstance(exc, TaskError) else "SERVICE_TOOL_FAILED_DETAILS_WITHHELD")
+            _record_service(handle, events, digest, "RECOVERY_REQUIRED" if write_attempted else "FAILED", code=code)
+        return self._result(task_id, digest, events, receipt=events[-1]["detail"], replayed=False)
 
     def verify(self, task_id):
         with self.workspace.task(task_id) as handle:
-            plan, digest, events = self._load(handle, task_id)
-            report, integrity = _integrity(handle, events, plan, digest)
-            self._current(plan)
-            current = github_check.GitHubAttemptClient(max_requests=1).fetch(plan["request"])
-            if report["result"] != current:
-                raise TaskError("REMOTE_GITHUB_RESULT_CHANGED")
-            self._current(plan)
-            return self._result(task_id, digest, events, verification={**integrity, "remote_freshness": "MATCH", "independent_fetch": "MATCH"},
-                                effect="Read-only local/remote verification; journal unchanged.")
+            return self._verify_locked(handle, task_id)
+
+    def _verify_locked(self, handle, task_id):
+        plan, digest, events = self._load(handle, task_id)
+        report, integrity = _integrity(handle, events, plan, digest)
+        self._current(plan)
+        current = github_check.GitHubAttemptClient(max_requests=1).fetch(plan["request"])
+        if report["result"] != current:
+            raise TaskError("REMOTE_GITHUB_RESULT_CHANGED")
+        self._current(plan)
+        return self._result(task_id, digest, events, verification={**integrity, "remote_freshness": "MATCH", "independent_fetch": "MATCH"},
+                            effect="Read-only local/remote verification; journal unchanged.")
 
     def recover(self, task_id, expected_plan):
         if expected_plan is None:

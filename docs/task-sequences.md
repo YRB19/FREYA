@@ -40,3 +40,109 @@ installation, processing budgets, isolated release preparation and ten CI jobs.
 Use OpenCode review/commit/push when available; record quota blockers and verify
 normal Git fallback directly. Preserve the production PLAN_ONLY daemon, canonical
 notes and recovery history. No deployment or activation belongs to this batch.
+
+## Operator workflow
+
+Prepare each child through the existing [brief](verified-tasks.md),
+[JSON check](terminal-checks.md), [service check](service-checks.md) or
+[scoped goal selector](service-selection.md). Inspect each complete child preview,
+then compose its returned ID and full hash in the intended order:
+
+```sh
+python -m freya.task_cli --task-dir /absolute/local/freya-tasks \
+  prepare-sequence UsageOS 'Check the selected configuration, then quote the database decision.' \
+  --step task-REPLACE_JSON REPLACE_WITH_JSON_PLAN_HASH \
+  --step task-REPLACE_BRIEF REPLACE_WITH_BRIEF_PLAN_HASH
+python -m freya.task_cli --task-dir /absolute/local/freya-tasks show task-REPLACE_SEQUENCE
+python -m freya.task_cli --task-dir /absolute/local/freya-tasks \
+  run task-REPLACE_SEQUENCE --expected-plan REPLACE_WITH_SEQUENCE_PLAN_HASH
+python -m freya.task_cli --task-dir /absolute/local/freya-tasks verify task-REPLACE_SEQUENCE
+```
+
+Global `--db-path` and `--vault-root` select isolated state when needed. All children
+must be distinct PREPARED tasks in this workspace, with exactly one canonical
+project and vault. A child may be referenced in multiple prepared sequences;
+after one runs, the others cannot start with those completed children. A busy,
+missing, malformed or hash-mismatched child prevents the sequence from starting.
+Children are loaded and leased before the parent STARTED event or any action.
+
+The parent schema is `freya.sequence-task.v1`. Its hash binds the operator's goal,
+vault/project, ordered child IDs, schemas and exact hashes, plus the fixed profile.
+It references child previews rather than duplicating their source content. All
+existing child schemas and selection receipts remain supported without widening
+their contracts. The composite goal records operator intent; the controller does
+not establish that these tasks satisfy that goal or that project facts are true.
+
+This slice uses an explicit operator order and calls no model. Model-suggested
+sequences, argument generation, branches, output passing, loops, automatic retries,
+service writes and cancellation/resume are not implemented. Nesting is rejected.
+Each step's predecessor must record success before that step starts; this is an
+implicit linear dependency, with at most three child runs. Fixed ceilings allow
+at most three new artifacts (192,000 bytes total), three parser subprocesses or
+six anonymous service reads in a new sequence run. Actual use depends on the
+chosen children. Their existing resource/time limits still apply individually;
+there is no additional hard deadline for filesystem operations or the whole
+sequence. Preparation and inspection perform no action or network access.
+
+## Results, interruption and verification
+
+Parent states are PREPARED, STARTED, STEP_STARTED, STEP_SUCCEEDED, SUCCEEDED,
+FAILED and RECOVERY_REQUIRED. Durable step receipts bind the exact index, child ID
+and child plan hash. The CLI reports completed steps and the last receipt. Each
+child also retains its complete journal, artifact and verification receipt.
+
+A failed child stops the sequence and records FAILED; an uncertain child or
+exception records RECOVERY_REQUIRED. Earlier verified outputs remain, and later
+children stay PREPARED. Freshness is checked by each child immediately around its
+own action, not as an atomic snapshot of all sources. A later freshness failure
+can therefore leave earlier successful output. There is no automatic rollback
+of that output. The parent/child leases coordinate FREYA processes; retain
+exclusive control of the private workspace against unrelated same-user writers.
+
+An interrupted parent never starts another child on a later `run`, even if a
+child completed before its parent receipt could be flushed. It records
+RECOVERY_REQUIRED. Inspect parent and child journals, and use the existing child
+`recover --expected-plan` workflow only where that child permits recovery. Parent
+`recover` returns an explicit instruction to inspect/recover children individually
+and changes nothing. Successful child output cannot be undone by parent recovery.
+Prepare a new task or sequence to continue; this slice does not resume work.
+
+Successful parent replay requires every pinned child to remain SUCCEEDED and
+passes through its existing artifact integrity check. It performs no source
+refresh, subprocess, model request or service request, and reports
+NOT_RECHECKED freshness. Changed/missing children or artifacts require inspection.
+A busy child returns TASK_BUSY without reclassifying historical success. Failed
+parent replay only returns historical failure, without rechecking child artifacts.
+
+Explicit parent `verify` requires successful parent and children. It checks all
+pinned child results with their existing independent verifier under held leases;
+service children make one fresh anonymous read each. Source/service state can
+change between individual verifications. A failed read-only verification leaves
+parent history unchanged. No parent or child artifact grants canonical approval,
+implementation authority or proof of deployment health.
+
+## Validation — 2 December 2026
+
+1119 pytest cases pass, including 77 new sequence cases. Coverage includes all
+mixed task orders, all eight legacy/selected child schemas, failure/uncertainty
+at every step, parent and child interruptions, exact step receipts, rehashed scope
+and profile tampering, concurrent direct/conflicting sequence runs, pinned result
+verification and network-free replay. Fresh constrained installation, `pip check`,
+installed CLI success/failure flows, eight standalone suites, processing budgets
+and isolated release preparation without activation pass.
+
+The installed service smoke flow uses synthetic HTTP for both successful sequence
+verification/replay and stopping after the first failed service check. The live
+anonymous trial validated its local JSON task, then received GitHub HTTP 403.
+It recorded FAILED without retrying the service step and retained the first
+verified report. A full successful live sequence was not demonstrated. Initial
+run fingerprints were not saved before that trial's success assertion failed;
+subsequent historical replay preserved measured source/database fingerprints.
+See the [external validation record](/Users/yoboxo/freya_backups/task_sequences_20261202/validation.json)
+and [live result](/Users/yoboxo/freya_backups/task_sequences_20261202/live_validation.json).
+
+OpenCode review attempts returned `provider.quota` (HTTP 429). Local diff review
+and directly verified Git push are the fallback. Production remains PLAN_ONLY;
+no deployment, daemon activation, canonical write or recovery-history change
+belongs to this batch. Model-suggested bounded sequences and milestone-3
+cancellation/resume remain ahead.

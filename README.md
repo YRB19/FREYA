@@ -1,5 +1,17 @@
 # FREYA - The autonomous AI
 
+## Bounded project task sequences — 2 December 2026
+
+[Task sequences](docs/task-sequences.md) compose two or three prepared fixed tasks
+at their exact inspected hashes. The runner holds every child lease, executes in
+operator order and stops on failure or uncertainty. Interrupted sequences require
+inspection; completed replay performs no new action or service request.
+**1119 tests and eight standalone suites pass**, including 77 new sequence cases
+and installed success/failure flows. The live trial stopped correctly on GitHub
+HTTP 403 after its JSON check passed; full live success remains unvalidated.
+Production remains PLAN_ONLY without deployment. Model-suggested sequences and
+cancellation/resume remain ahead.
+
 ## Scoped service goal selection — 2 December 2026
 
 The [goal selector now includes public GitHub checks](docs/service-selection.md)

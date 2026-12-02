@@ -149,71 +149,77 @@ class JsonCheckService:
         if expected_plan is None:
             raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
         with self.workspace.task(task_id) as handle:
-            plan, digest, events = self._load(handle, task_id, expected_plan)
-            state = events[-1]["state"]
-            if state in {"SUCCEEDED", "FAILED"}:
-                try:
-                    integrity = _integrity(handle, events)[1] if _created(events) is not None else None
-                    # A failed launch owns no report. Unknown files still require inspection.
-                    if integrity is None and handle.read(ARTIFACT, MAX_ARTIFACT_BYTES)[0] is not None:
-                        raise TaskError("UNOWNED_ARTIFACT")
-                except Exception:
-                    _record_check(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_ARTIFACT_CHANGED")
-                    return self._result(task_id, digest, events)
-                return self._result(task_id, digest, events, replayed=True, verification=integrity,
-                                    current_source_freshness="NOT_RECHECKED")
-            if state in {"STARTED", "PROCESS_STARTED", "CREATED"}:
-                _record_check(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_REPLAY")
-                return self._result(task_id, digest, events)
-            if state == "RECOVERY_REQUIRED":
-                return self._result(task_id, digest, events)
-            if state != "PREPARED":
-                raise TaskError("TASK_TERMINAL_PREPARE_NEW_TASK")
-            started, write_attempted = time.monotonic(), False
-            _record_check(handle, events, digest, "STARTED")
+            return self._run_locked(handle, task_id, expected_plan)
+
+    def _run_locked(self, handle, task_id, expected_plan):
+        plan, digest, events = self._load(handle, task_id, expected_plan)
+        state = events[-1]["state"]
+        if state in {"SUCCEEDED", "FAILED"}:
             try:
-                if plan["profile"] != terminal.profile():
-                    raise TaskError("TERMINAL_PROFILE_OR_INTERPRETER_CHANGED")
-                bodies = self._current(plan)
-                stdout, process = terminal.execute(json_check.payload(plan["manifest"], bodies), handle.lease_fd,
-                    lambda pid: _record_check(handle, events, digest, "PROCESS_STARTED", pid=pid))
-                expected = json_check.expected_report(plan["manifest"], bodies)
-                valid = all(f["code"] == "VALID" for f in expected["files"])
-                if encoded(decode(stdout)) != encoded(expected) or process["exit_code"] != (0 if valid else 1):
-                    raise TaskError("TERMINAL_RESULT_VERIFICATION_FAILED")
-                self._current(plan)
-                report = {"schema": "freya.json-check-artifact.v1", "task_id": task_id, "plan_hash": digest,
-                          "project": plan["manifest"]["project"], "result": expected, "process": process,
-                          "authority": "LOCAL_JSON_CHECK_ONLY"}
-                data = encoded(report)
-                write_attempted = True
-                ownership = handle.create(ARTIFACT, data)
-                _record_check(handle, events, digest, "CREATED", ownership=ownership, sha256=sha256(data), bytes=len(data))
-                saved, integrity = _integrity(handle, events)
-                if encoded(saved) != data:
-                    raise TaskError("ARTIFACT_VERIFICATION_FAILED")
-                self._current(plan)
-                _record_check(handle, events, digest, "SUCCEEDED" if valid else "FAILED",
-                              code="ALL_JSON_VALID" if valid else "JSON_VALIDATION_FAILED", verification=integrity,
-                              source_freshness="SOURCE_MATCH", independent_result="MATCH",
-                              elapsed_ms=round((time.monotonic() - started) * 1000),
-                              tool_calls={t["name"]: (3 if t["name"] == "repository_json" else 1) for t in TOOLS})
-            except Exception as exc:
-                code = ("ARTIFACT_ALREADY_EXISTS" if isinstance(exc, FileExistsError) else
-                        str(exc) if isinstance(exc, TaskError) else "TASK_TOOL_FAILED_DETAILS_WITHHELD")
-                uncertain = write_attempted or isinstance(exc, terminal.TerminalCleanupError)
-                _record_check(handle, events, digest, "RECOVERY_REQUIRED" if uncertain else "FAILED", code=code)
-            return self._result(task_id, digest, events, receipt=events[-1]["detail"], replayed=False)
+                integrity = _integrity(handle, events)[1] if _created(events) is not None else None
+                # A failed launch owns no report. Unknown files still require inspection.
+                if integrity is None and handle.read(ARTIFACT, MAX_ARTIFACT_BYTES)[0] is not None:
+                    raise TaskError("UNOWNED_ARTIFACT")
+            except Exception:
+                _record_check(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_ARTIFACT_CHANGED")
+                return self._result(task_id, digest, events)
+            return self._result(task_id, digest, events, replayed=True, verification=integrity,
+                                current_source_freshness="NOT_RECHECKED")
+        if state in {"STARTED", "PROCESS_STARTED", "CREATED"}:
+            _record_check(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_REPLAY")
+            return self._result(task_id, digest, events)
+        if state == "RECOVERY_REQUIRED":
+            return self._result(task_id, digest, events)
+        if state != "PREPARED":
+            raise TaskError("TASK_TERMINAL_PREPARE_NEW_TASK")
+        started, write_attempted = time.monotonic(), False
+        _record_check(handle, events, digest, "STARTED")
+        try:
+            if plan["profile"] != terminal.profile():
+                raise TaskError("TERMINAL_PROFILE_OR_INTERPRETER_CHANGED")
+            bodies = self._current(plan)
+            stdout, process = terminal.execute(json_check.payload(plan["manifest"], bodies), handle.lease_fd,
+                lambda pid: _record_check(handle, events, digest, "PROCESS_STARTED", pid=pid))
+            expected = json_check.expected_report(plan["manifest"], bodies)
+            valid = all(f["code"] == "VALID" for f in expected["files"])
+            if encoded(decode(stdout)) != encoded(expected) or process["exit_code"] != (0 if valid else 1):
+                raise TaskError("TERMINAL_RESULT_VERIFICATION_FAILED")
+            self._current(plan)
+            report = {"schema": "freya.json-check-artifact.v1", "task_id": task_id, "plan_hash": digest,
+                      "project": plan["manifest"]["project"], "result": expected, "process": process,
+                      "authority": "LOCAL_JSON_CHECK_ONLY"}
+            data = encoded(report)
+            write_attempted = True
+            ownership = handle.create(ARTIFACT, data)
+            _record_check(handle, events, digest, "CREATED", ownership=ownership, sha256=sha256(data), bytes=len(data))
+            saved, integrity = _integrity(handle, events)
+            if encoded(saved) != data:
+                raise TaskError("ARTIFACT_VERIFICATION_FAILED")
+            self._current(plan)
+            _record_check(handle, events, digest, "SUCCEEDED" if valid else "FAILED",
+                          code="ALL_JSON_VALID" if valid else "JSON_VALIDATION_FAILED", verification=integrity,
+                          source_freshness="SOURCE_MATCH", independent_result="MATCH",
+                          elapsed_ms=round((time.monotonic() - started) * 1000),
+                          tool_calls={t["name"]: (3 if t["name"] == "repository_json" else 1) for t in TOOLS})
+        except Exception as exc:
+            code = ("ARTIFACT_ALREADY_EXISTS" if isinstance(exc, FileExistsError) else
+                    str(exc) if isinstance(exc, TaskError) else "TASK_TOOL_FAILED_DETAILS_WITHHELD")
+            uncertain = write_attempted or isinstance(exc, terminal.TerminalCleanupError)
+            _record_check(handle, events, digest, "RECOVERY_REQUIRED" if uncertain else "FAILED", code=code)
+        return self._result(task_id, digest, events, receipt=events[-1]["detail"], replayed=False)
 
     def verify(self, task_id):
         with self.workspace.task(task_id) as handle:
-            plan, digest, events = self._load(handle, task_id)
-            report, integrity = _integrity(handle, events)
-            expected = json_check.expected_report(plan["manifest"], self._current(plan))
-            if (report.get("result") != expected or report.get("task_id") != task_id or report.get("plan_hash") != digest):
-                raise TaskError("TERMINAL_RESULT_VERIFICATION_FAILED")
-            return self._result(task_id, digest, events, verification={**integrity, "source_freshness": "SOURCE_MATCH",
-                                "independent_result": "MATCH"}, effect="Read-only verification; journal unchanged.")
+            return self._verify_locked(handle, task_id)
+
+    def _verify_locked(self, handle, task_id):
+        plan, digest, events = self._load(handle, task_id)
+        report, integrity = _integrity(handle, events)
+        expected = json_check.expected_report(plan["manifest"], self._current(plan))
+        if (report.get("result") != expected or report.get("task_id") != task_id or report.get("plan_hash") != digest):
+            raise TaskError("TERMINAL_RESULT_VERIFICATION_FAILED")
+        return self._result(task_id, digest, events, verification={**integrity, "source_freshness": "SOURCE_MATCH",
+                            "independent_result": "MATCH"}, effect="Read-only verification; journal unchanged.")
 
     def recover(self, task_id, expected_plan):
         if expected_plan is None:

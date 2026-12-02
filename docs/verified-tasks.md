@@ -1,5 +1,8 @@
 # Verified project brief tasks
 
+[Bounded task sequences](task-sequences.md) can now compose two or three inspected
+prepared tasks in an explicit operator order, preserving their existing contracts.
+
 The first milestone-2 controller creates a source-cited Markdown brief, checks
 its exact bytes and current evidence independently, and records the result.
 It runs separately from the watcher. The daemon remains PLAN_ONLY.

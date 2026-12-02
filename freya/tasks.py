@@ -194,52 +194,58 @@ class TaskService:
         if expected_plan is None:
             raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
         with self.workspace.task(task_id) as handle:
-            plan, digest, events = self._load(handle, task_id, expected_plan)
-            state = events[-1]["state"]
-            if state == "SUCCEEDED":
-                try:
-                    integrity = handle.verify_artifact(plan, _ownership(events))
-                except Exception:
-                    _record(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_ARTIFACT_CHANGED")
-                    return self._result(task_id, digest, events)
-                return self._result(task_id, digest, events, replayed=True, verification=integrity,
-                                    current_evidence_freshness="NOT_RECHECKED")
-            if state in {"STARTED", "CREATED"}:
-                _record(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_REPLAY")
-                return self._result(task_id, digest, events)
-            if state == "RECOVERY_REQUIRED":
-                return self._result(task_id, digest, events)
-            if state != "PREPARED":
-                raise TaskError("TASK_TERMINAL_PREPARE_NEW_TASK")
-            started = time.monotonic()
-            write_attempted = False
-            _record(handle, events, digest, "STARTED")
+            return self._run_locked(handle, task_id, expected_plan)
+
+    def _run_locked(self, handle, task_id, expected_plan):
+        plan, digest, events = self._load(handle, task_id, expected_plan)
+        state = events[-1]["state"]
+        if state == "SUCCEEDED":
             try:
-                verify_evidence(self.context, plan)
-                write_attempted = True
-                ownership = handle.create(ARTIFACT, plan["artifact"]["content"].encode())
-                _record(handle, events, digest, "CREATED", ownership=ownership)
-                integrity = handle.verify_artifact(plan, ownership)
-                evidence = verify_evidence(self.context, plan)
-                _record(handle, events, digest, "SUCCEEDED", verification={**integrity, **evidence},
-                        elapsed_ms=round((time.monotonic() - started) * 1000),
-                        tool_calls={"project_evidence": 2, "create_brief": 1, "verify_brief": 1})
-            except Exception as exc:
-                code = ("ARTIFACT_ALREADY_EXISTS" if isinstance(exc, FileExistsError) else
-                        str(exc) if isinstance(exc, TaskError) else "TASK_TOOL_FAILED_DETAILS_WITHHELD")
-                _record(handle, events, digest, "RECOVERY_REQUIRED" if write_attempted else "FAILED", code=code)
-            return self._result(task_id, digest, events, receipt=events[-1]["detail"], replayed=False)
+                integrity = handle.verify_artifact(plan, _ownership(events))
+            except Exception:
+                _record(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_ARTIFACT_CHANGED")
+                return self._result(task_id, digest, events)
+            return self._result(task_id, digest, events, replayed=True, verification=integrity,
+                                current_evidence_freshness="NOT_RECHECKED")
+        if state in {"STARTED", "CREATED"}:
+            _record(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_REPLAY")
+            return self._result(task_id, digest, events)
+        if state == "RECOVERY_REQUIRED":
+            return self._result(task_id, digest, events)
+        if state != "PREPARED":
+            raise TaskError("TASK_TERMINAL_PREPARE_NEW_TASK")
+        started = time.monotonic()
+        write_attempted = False
+        _record(handle, events, digest, "STARTED")
+        try:
+            verify_evidence(self.context, plan)
+            write_attempted = True
+            ownership = handle.create(ARTIFACT, plan["artifact"]["content"].encode())
+            _record(handle, events, digest, "CREATED", ownership=ownership)
+            integrity = handle.verify_artifact(plan, ownership)
+            evidence = verify_evidence(self.context, plan)
+            _record(handle, events, digest, "SUCCEEDED", verification={**integrity, **evidence},
+                    elapsed_ms=round((time.monotonic() - started) * 1000),
+                    tool_calls={"project_evidence": 2, "create_brief": 1, "verify_brief": 1})
+        except Exception as exc:
+            code = ("ARTIFACT_ALREADY_EXISTS" if isinstance(exc, FileExistsError) else
+                    str(exc) if isinstance(exc, TaskError) else "TASK_TOOL_FAILED_DETAILS_WITHHELD")
+            _record(handle, events, digest, "RECOVERY_REQUIRED" if write_attempted else "FAILED", code=code)
+        return self._result(task_id, digest, events, receipt=events[-1]["detail"], replayed=False)
 
     def verify(self, task_id):
         with self.workspace.task(task_id) as handle:
-            plan, digest, events = self._load(handle, task_id)
-            ownership = _ownership(events)
-            if ownership is None:
-                raise TaskError("NO_RECORDED_ARTIFACT_OWNERSHIP")
-            integrity = handle.verify_artifact(plan, ownership)
-            evidence = verify_evidence(self.context, plan)
-            return self._result(task_id, digest, events, verification={**integrity, **evidence},
-                                effect="Read-only artifact and current evidence verification; journal unchanged.")
+            return self._verify_locked(handle, task_id)
+
+    def _verify_locked(self, handle, task_id):
+        plan, digest, events = self._load(handle, task_id)
+        ownership = _ownership(events)
+        if ownership is None:
+            raise TaskError("NO_RECORDED_ARTIFACT_OWNERSHIP")
+        integrity = handle.verify_artifact(plan, ownership)
+        evidence = verify_evidence(self.context, plan)
+        return self._result(task_id, digest, events, verification={**integrity, **evidence},
+                            effect="Read-only artifact and current evidence verification; journal unchanged.")
 
     def recover(self, task_id, expected_plan):
         if expected_plan is None:

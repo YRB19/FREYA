@@ -4,6 +4,7 @@ from .tasks import TaskService
 from .terminal_tasks import JsonCheckService, SCHEMA, SELECTED_SCHEMA, SERVICE_SELECTED_SCHEMA
 from .task_selection import prepare_goal
 from .service_tasks import GitHubCheckService, SCHEMA as SERVICE_SCHEMA, SELECTED_SCHEMA as SELECTED_SERVICE_SCHEMA
+from .task_sequences import SequenceService, SCHEMA as SEQUENCE_SCHEMA
 
 
 class TaskRunner:
@@ -11,6 +12,7 @@ class TaskRunner:
         self.brief = TaskService(db_path, vault_root, task_dir, create_workspace=create_workspace)
         self.check = JsonCheckService(self.brief.context, self.brief.workspace)
         self.github = GitHubCheckService(self.brief.context, self.brief.workspace)
+        self.sequence = SequenceService(self)
 
     def prepare(self, *args, **kwargs):
         return self.brief.prepare(*args, **kwargs)
@@ -23,6 +25,9 @@ class TaskRunner:
 
     def prepare_github(self, project, repository, run_id, attempt, head_sha):
         return self.github.prepare(project, repository, run_id, attempt, head_sha)
+
+    def prepare_sequence(self, project, goal, steps):
+        return self.sequence.prepare(project, goal, steps)
 
     def _backend(self, task_id):
         with self.brief.workspace.task(task_id) as handle:
@@ -41,6 +46,8 @@ class TaskRunner:
             return self.check
         if schema in {SERVICE_SCHEMA, SELECTED_SERVICE_SCHEMA}:
             return self.github
+        if schema == SEQUENCE_SCHEMA:
+            return self.sequence
         raise TaskError("UNSUPPORTED_TASK_PLAN")
 
     def inspect(self, task_id):

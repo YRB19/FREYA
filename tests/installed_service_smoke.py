@@ -26,7 +26,7 @@ def validate(base):
     store._conn.close()
     fingerprint = hashlib.sha256(db.read_bytes()).hexdigest()
     scope = {"repository": "owner/repo", "run_id": 123, "attempt": 1, "head_sha": "a" * 40}
-    calls, results = [], []
+    calls, results, sequences = [], [], []
     conclusion = ["success"]
 
     class Response(io.BytesIO):
@@ -74,8 +74,27 @@ def validate(base):
             assert invoke("run", task_id, "--expected-plan", digest, expected=code)["replayed"]
             assert len(calls) == prior + 3
             results.append({"status": status, "selected": selected, "replayed_without_network": True, "verification": verification})
+        for outcome in ("success", "failure"):
+            conclusion[0] = outcome
+            prior = len(calls)
+            children = [invoke("prepare-goal", "Lumen", "Check the pinned public run.", "--allow", "github-check",
+                "--repository", "owner/repo", "--run-id", "123", "--attempt", "1", "--head-sha", scope["head_sha"]) for _ in range(2)]
+            steps = [value for t in children for value in ("--step", t["task_id"], t["plan_hash"])]
+            parent = invoke("prepare-sequence", "Lumen", "Run the two fixed service checks in order.", *steps)
+            task_id, digest = parent["task_id"], parent["plan_hash"]
+            assert invoke("show", task_id)["status"] == "PREPARED" and len(calls) == prior
+            status, code = ("SUCCEEDED", 0) if outcome == "success" else ("FAILED", 2)
+            assert invoke("run", task_id, "--expected-plan", digest, expected=code)["status"] == status
+            if outcome == "success":
+                assert len(calls) == prior + 4 and len(invoke("verify", task_id)["verification"]) == 2
+                assert len(calls) == prior + 6
+            else:
+                assert len(calls) == prior + 2 and invoke("show", children[1]["task_id"])["status"] == "PREPARED"
+            requests = len(calls)
+            assert invoke("run", task_id, "--expected-plan", digest, expected=code)["replayed"] and len(calls) == requests
+            sequences.append({"status": status, "replayed_without_network": True, "steps": 2, "requests": requests-prior})
     assert hashlib.sha256(db.read_bytes()).hexdigest() == fingerprint and list(root.iterdir()) == []
-    return {"schema": "freya.installed-service-validation.v2", "python": sys.version, "results": results,
+    return {"schema": "freya.installed-service-sequence-validation.v1", "python": sys.version, "results": results, "sequences": sequences,
             "synthetic_http_requests": len(calls), "external_requests": 0, "remote_writes": 0,
             "database_and_sources_unchanged": True, "canonical_operations": 0, "production_operations": 0}
 

@@ -1,0 +1,256 @@
+"""Operator-ordered fixed tasks; no model planning or automatic resume."""
+from contextlib import ExitStack, contextmanager
+import re
+import uuid
+
+from .task_selection import _text
+from .task_tools import TaskError, MAX_PLAN_BYTES, decode, encoded, sha256
+from .tasks import _events, _record
+
+
+SCHEMA = "freya.sequence-task.v1"
+CHILDREN = {
+    **{f"freya.brief-task.v{v}": "brief" for v in (1, 2, 3)},
+    **{f"freya.json-check-task.v{v}": "check" for v in (1, 2, 3)},
+    **{f"freya.github-check-task.v{v}": "github" for v in (1, 2)},
+}
+PROFILE = {"min_steps": 2, "max_steps": 3, "max_child_runs": 3,
+           "max_new_artifacts": 3, "max_artifact_bytes": 192000,
+           "max_service_reads_per_run": 6, "max_subprocesses_per_run": 3,
+           "max_model_calls": 0, "remote_writes": 0,
+           "failure_policy": "STOP", "interruption_policy": "INSPECT_NO_RESUME",
+           "output_passing": False, "automatic_rollback": False}
+TRANSITIONS = {
+    "PREPARED": {"STARTED"}, "STARTED": {"STEP_STARTED", "RECOVERY_REQUIRED"},
+    "STEP_STARTED": {"STEP_SUCCEEDED", "FAILED", "RECOVERY_REQUIRED"},
+    "STEP_SUCCEEDED": {"STEP_STARTED", "SUCCEEDED", "RECOVERY_REQUIRED"},
+    "SUCCEEDED": {"RECOVERY_REQUIRED"}, "FAILED": set(), "RECOVERY_REQUIRED": set(),
+}
+CODES = {"INTERRUPTED_NO_AUTOMATIC_RESUME", "CHILD_ACTION_UNCERTAIN", "COMPLETED_CHILD_CHANGED"}
+
+
+def _hash(value):
+    return isinstance(value, str) and re.fullmatch(r"[a-f0-9]{64}", value)
+
+
+def _step(index, child):
+    return {"index": index, "task_id": child["task_id"], "child_plan_hash": child["plan_hash"]}
+
+
+def _journal(handle, digest, children):
+    try:
+        events = _events(handle, digest, TRANSITIONS)
+    except (KeyError, TypeError):
+        raise TaskError("INVALID_SEQUENCE_JOURNAL") from None
+    completed, active = 0, None
+    for event in events:
+        state, detail = event["state"], event["detail"]
+        if type(event["seq"]) is not int or not isinstance(event["time"], str) or len(event["time"]) > 80:
+            raise TaskError("INVALID_SEQUENCE_JOURNAL")
+        if state == "STEP_STARTED":
+            if active is not None or completed >= len(children) or encoded(detail) != encoded(_step(completed, children[completed])):
+                raise TaskError("INVALID_SEQUENCE_STEP_RECEIPT")
+            active = completed
+        elif state == "STEP_SUCCEEDED":
+            if active != completed or encoded(detail) != encoded(_step(completed, children[completed])):
+                raise TaskError("INVALID_SEQUENCE_STEP_RECEIPT")
+            completed, active = completed + 1, None
+        elif state == "FAILED":
+            if active != completed or encoded(detail) != encoded({**_step(completed, children[completed]), "child_status": "FAILED"}):
+                raise TaskError("INVALID_SEQUENCE_STEP_RECEIPT")
+        elif state == "RECOVERY_REQUIRED":
+            if set(detail) != {"code"} or not isinstance(detail["code"], str) or detail["code"] not in CODES:
+                raise TaskError("INVALID_SEQUENCE_JOURNAL")
+        elif detail or (state == "SUCCEEDED" and (active is not None or completed != len(children))):
+            raise TaskError("INVALID_SEQUENCE_JOURNAL")
+    return events
+
+
+def _record_sequence(handle, events, digest, state, **detail):
+    _record(handle, events, digest, state, transitions=TRANSITIONS, **detail)
+
+
+class SequenceService:
+    def __init__(self, runner):
+        self.runner = runner
+        self.workspace = runner.brief.workspace
+        self.context = runner.brief.context
+
+    def _binding(self, backend, plan, digest):
+        schema = plan["schema"]
+        if CHILDREN.get(schema) == "brief":
+            project = plan["request"]["project"]
+        elif CHILDREN.get(schema) == "check":
+            project = plan["manifest"]["project"]
+        elif CHILDREN.get(schema) == "github":
+            project = plan["catalog"]["project"]
+        else:
+            raise TaskError("SEQUENCE_CHILD_SCHEMA_REFUSED")
+        if backend is not getattr(self.runner, CHILDREN[schema]) or not _text(project, 80):
+            raise TaskError("SEQUENCE_CHILD_SCHEMA_REFUSED")
+        return {"task_id": plan["task_id"], "plan_hash": digest, "schema": schema, "project": project}
+
+    @contextmanager
+    def _members(self, children, *, preparing=False):
+        # Nonblocking leases, acquired in stable order, stay held across every
+        # child action and parent receipt. No child can concurrently run/recover.
+        with ExitStack() as stack:
+            members = {}
+            for child in sorted(children, key=lambda c: c["task_id"]):
+                handle = stack.enter_context(self.workspace.task(child["task_id"]))
+                if preparing:
+                    raw, _ = handle.read("plan.json", MAX_PLAN_BYTES)
+                    record = decode(raw) if raw is not None else None
+                    schema = record.get("plan", {}).get("schema") if isinstance(record, dict) and isinstance(record.get("plan"), dict) else None
+                else:
+                    schema = child["schema"]
+                if not isinstance(schema, str) or schema not in CHILDREN:
+                    raise TaskError("SEQUENCE_CHILD_SCHEMA_REFUSED")
+                backend = getattr(self.runner, CHILDREN[schema])
+                plan, digest, events = backend._load(handle, child["task_id"], child["plan_hash"])
+                binding = self._binding(backend, plan, digest)
+                if not preparing and encoded(binding) != encoded(child):
+                    raise TaskError("SEQUENCE_CHILD_BINDING_MISMATCH")
+                members[child["task_id"]] = (backend, handle, binding, events[-1]["state"])
+            yield [members[c["task_id"]] for c in children]
+
+    def prepare(self, project, goal, steps):
+        if not _text(project, 80) or not _text(goal, 2000):
+            raise TaskError("INVALID_SEQUENCE_REQUEST")
+        if not isinstance(steps, list) or not 2 <= len(steps) <= 3:
+            raise TaskError("INVALID_SEQUENCE_STEPS")
+        for step in steps:
+            if not isinstance(step, dict) or set(step) != {"task_id", "plan_hash"} or not _hash(step["plan_hash"]):
+                raise TaskError("INVALID_SEQUENCE_STEPS")
+            self.workspace._id(step["task_id"])
+        if len({c["task_id"] for c in steps}) != len(steps):
+            raise TaskError("DUPLICATE_SEQUENCE_CHILD")
+        with self._members(steps, preparing=True) as members:
+            children = [m[2] for m in members]
+            if any(m[3] != "PREPARED" for m in members):
+                raise TaskError("SEQUENCE_REQUIRES_PREPARED_CHILDREN")
+            canonical = children[0]["project"]
+            if project.casefold() != canonical.casefold() or any(c["project"] != canonical for c in children):
+                raise TaskError("SEQUENCE_PROJECT_MISMATCH")
+            task_id = "task-" + uuid.uuid4().hex
+            plan = {"schema": SCHEMA, "task_id": task_id, "vault_root": str(self.context.root),
+                    "project": canonical, "goal": goal.strip(), "children": children, "profile": dict(PROFILE)}
+            digest = sha256(encoded(plan))
+            self.workspace.new(task_id)
+            with self.workspace.task(task_id) as handle:
+                handle.create("plan.json", encoded({"plan": plan, "plan_hash": digest}))
+                _record_sequence(handle, [], digest, "PREPARED")
+        return self._result(task_id, digest, [{"state": "PREPARED"}], plan=plan,
+                            effect="Prepared an ordered fixed sequence; inspect the parent hash before running. No action performed.")
+
+    def _load(self, handle, task_id, expected=None):
+        if expected is not None and not _hash(expected):
+            raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
+        raw, _ = handle.read("plan.json", MAX_PLAN_BYTES)
+        record = decode(raw) if raw is not None else None
+        if not isinstance(record, dict) or set(record) != {"plan", "plan_hash"}:
+            raise TaskError("INVALID_TASK_PLAN")
+        plan, digest = record["plan"], record["plan_hash"]
+        if not isinstance(plan, dict) or not _hash(digest) or sha256(encoded(plan)) != digest or (expected is not None and expected != digest):
+            raise TaskError("TASK_PLAN_HASH_MISMATCH")
+        if (set(plan) != {"schema", "task_id", "vault_root", "project", "goal", "children", "profile"} or
+                plan["schema"] != SCHEMA or plan["task_id"] != task_id or
+                plan["vault_root"] != str(self.context.root) or encoded(plan["profile"]) != encoded(PROFILE) or
+                not _text(plan["project"], 80) or not _text(plan["goal"], 2000) or plan["goal"] != plan["goal"].strip()):
+            raise TaskError("INVALID_SEQUENCE_PLAN")
+        children = plan["children"]
+        if not isinstance(children, list) or not 2 <= len(children) <= 3:
+            raise TaskError("INVALID_SEQUENCE_STEPS")
+        for child in children:
+            if (not isinstance(child, dict) or set(child) != {"task_id", "plan_hash", "schema", "project"} or
+                    not _hash(child["plan_hash"]) or not isinstance(child["schema"], str) or child["schema"] not in CHILDREN or
+                    child["project"] != plan["project"] or child["task_id"] == task_id):
+                raise TaskError("INVALID_SEQUENCE_CHILD")
+            self.workspace._id(child["task_id"])
+        if len({c["task_id"] for c in children}) != len(children):
+            raise TaskError("DUPLICATE_SEQUENCE_CHILD")
+        return plan, digest, _journal(handle, digest, children)
+
+    def _result(self, task_id, digest, journal, **extra):
+        return {"task_id": task_id, "plan_hash": digest, "status": journal[-1]["state"],
+                "authority": "ORDERED_FIXED_TASK_RESULTS_ONLY", "canonical_operations": 0,
+                "remote_writes": 0, "model_called": False,
+                "completed_steps": sum(e["state"] == "STEP_SUCCEEDED" for e in journal),
+                "receipt": journal[-1].get("detail", {}), **extra}
+
+    def inspect(self, task_id):
+        with self.workspace.task(task_id) as handle:
+            plan, digest, events = self._load(handle, task_id)
+            return self._result(task_id, digest, events, plan=plan, events=events,
+                                child_freshness="NOT_CHECKED",
+                                recovery="Inspect children individually; parent recovery cannot remove outputs or resume work.")
+
+    def run(self, task_id, expected_plan):
+        if expected_plan is None:
+            raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
+        with self.workspace.task(task_id) as handle:
+            plan, digest, events = self._load(handle, task_id, expected_plan)
+            state = events[-1]["state"]
+            if state in {"STARTED", "STEP_STARTED", "STEP_SUCCEEDED"}:
+                _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_RESUME")
+                return self._result(task_id, digest, events)
+            if state in {"FAILED", "RECOVERY_REQUIRED"}:
+                return self._result(task_id, digest, events, replayed=True, child_freshness="NOT_RECHECKED")
+            if state == "SUCCEEDED":
+                try:
+                    with self._members(plan["children"]) as members:
+                        if any(m[3] != "SUCCEEDED" for m in members):
+                            raise TaskError("SEQUENCE_CHILD_NOT_SUCCEEDED")
+                        for backend, child_handle, child, _ in members:
+                            result = backend._run_locked(child_handle, child["task_id"], child["plan_hash"])
+                            if result["status"] != "SUCCEEDED" or not result.get("replayed"):
+                                raise TaskError("SEQUENCE_CHILD_CHANGED")
+                except Exception as exc:
+                    if isinstance(exc, TaskError) and str(exc) == "TASK_BUSY":
+                        raise
+                    _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_CHILD_CHANGED")
+                return self._result(task_id, digest, events, replayed=True, child_freshness="NOT_RECHECKED")
+            with self._members(plan["children"]) as members:
+                if any(m[3] != "PREPARED" for m in members):
+                    raise TaskError("SEQUENCE_REQUIRES_PREPARED_CHILDREN")
+                _record_sequence(handle, events, digest, "STARTED")
+                for index, (backend, child_handle, child, _) in enumerate(members):
+                    _record_sequence(handle, events, digest, "STEP_STARTED", **_step(index, child))
+                    try:
+                        result = backend._run_locked(child_handle, child["task_id"], child["plan_hash"])
+                        if result["status"] == "FAILED":
+                            _record_sequence(handle, events, digest, "FAILED", **_step(index, child), child_status="FAILED")
+                            break
+                        if result["status"] != "SUCCEEDED" or result.get("replayed") is not False:
+                            raise TaskError("SEQUENCE_CHILD_UNCERTAIN")
+                    except Exception:
+                        _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="CHILD_ACTION_UNCERTAIN")
+                        break
+                    _record_sequence(handle, events, digest, "STEP_SUCCEEDED", **_step(index, child))
+                else:
+                    _record_sequence(handle, events, digest, "SUCCEEDED")
+            return self._result(task_id, digest, events, replayed=False)
+
+    def verify(self, task_id):
+        with self.workspace.task(task_id) as handle:
+            plan, digest, events = self._load(handle, task_id)
+            if events[-1]["state"] != "SUCCEEDED":
+                raise TaskError("SEQUENCE_NOT_SUCCEEDED")
+            checks = []
+            with self._members(plan["children"]) as members:
+                if any(m[3] != "SUCCEEDED" for m in members):
+                    raise TaskError("SEQUENCE_CHILD_NOT_SUCCEEDED")
+                for backend, child_handle, child, _ in members:
+                    result = backend._verify_locked(child_handle, child["task_id"])
+                    if result["status"] != "SUCCEEDED" or result["plan_hash"] != child["plan_hash"] or result["task_id"] != child["task_id"]:
+                        raise TaskError("SEQUENCE_CHILD_NOT_SUCCEEDED")
+                    checks.append({"task_id": child["task_id"], "plan_hash": child["plan_hash"], "verification": result["verification"]})
+            return self._result(task_id, digest, events, verification=checks,
+                                effect="Read-only child verification; sequence journal unchanged.")
+
+    def recover(self, task_id, expected_plan):
+        if expected_plan is None:
+            raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
+        with self.workspace.task(task_id) as handle:
+            self._load(handle, task_id, expected_plan)
+        raise TaskError("SEQUENCE_INSPECT_AND_RECOVER_CHILDREN_INDIVIDUALLY_NO_RESUME")

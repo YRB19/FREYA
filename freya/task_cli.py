@@ -65,6 +65,10 @@ def main(argv=None):
     choice.add_argument("--select", choices=("brief", "json-check", "github-check"), help="Choose an allowed capability without a model")
     choice.add_argument("--ask", action="store_true", help="Opt in to bounded OpenAI capability selection")
     goal.add_argument("--config", type=Path)
+    sequence = commands.add_parser("prepare-sequence", help="Preview two or three ordered prepared tasks at their exact inspected hashes")
+    sequence.add_argument("project")
+    sequence.add_argument("goal")
+    sequence.add_argument("--step", nargs=2, action="append", required=True, metavar=("TASK_ID", "PLAN_HASH"))
     for command in ("show", "verify", "run", "recover"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
@@ -73,7 +77,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         service = TaskRunner(args.db_path, args.vault_root, args.task_dir,
-                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github"})
+                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github", "prepare-sequence"})
         if args.command == "prepare":
             result = service.prepare(args.project, args.goal, args.query, limit=args.limit,
                                      client_factory=(lambda: _client(args.config)) if args.ask else None)
@@ -81,6 +85,9 @@ def main(argv=None):
             result = service.prepare_check(args.project, args.files)
         elif args.command == "prepare-github":
             result = service.prepare_github(args.project, args.repository, args.run_id, args.attempt, args.head_sha)
+        elif args.command == "prepare-sequence":
+            result = service.prepare_sequence(args.project, args.goal,
+                [{"task_id": child, "plan_hash": digest} for child, digest in args.step])
         elif args.command == "prepare-goal":
             github_scope = {"repository": args.repository, "run_id": args.run_id, "attempt": args.attempt, "head_sha": args.head_sha}
             result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,
