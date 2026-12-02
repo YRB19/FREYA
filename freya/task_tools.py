@@ -86,7 +86,7 @@ class TaskHandle:
         self.lease_fd = lease_fd
 
     def read(self, name, ceiling):
-        if name not in {"plan.json", "events.jsonl", ARTIFACT, "check.json"}:
+        if name not in {"plan.json", "events.jsonl", ARTIFACT, "check.json", "service.json"}:
             raise TaskError("UNKNOWN_TASK_FILE")
         try:
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self.fd)
@@ -101,7 +101,8 @@ class TaskHandle:
             return data, {"device": info.st_dev, "inode": info.st_ino}
 
     def create(self, name, data):
-        ceilings = {"plan.json": MAX_PLAN_BYTES, ARTIFACT: MAX_ARTIFACT_BYTES, "check.json": MAX_ARTIFACT_BYTES}
+        ceilings = {"plan.json": MAX_PLAN_BYTES, ARTIFACT: MAX_ARTIFACT_BYTES,
+                    "check.json": MAX_ARTIFACT_BYTES, "service.json": MAX_ARTIFACT_BYTES}
         if name not in ceilings or not isinstance(data, bytes) or len(data) > ceilings[name]:
             raise TaskError("INVALID_TASK_FILE_OR_BYTE_BUDGET")
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=self.fd)

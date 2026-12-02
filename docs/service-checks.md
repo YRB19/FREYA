@@ -39,3 +39,90 @@ Use OpenCode for diff review/commit/push when available. Preserve production
 PLAN_ONLY, canonical notes and recovery history.
 
 API reference: [Get a workflow run attempt](https://docs.github.com/en/rest/actions/workflow-runs#get-a-workflow-run-attempt).
+
+## Operator workflow
+
+```sh
+python -m freya.task_cli --task-dir /absolute/local/freya-tasks \
+  prepare-github FREYA --repository YRB19/FREYA --run-id 46808116876 \
+  --attempt 1 --head-sha 304d8ccc2a0b4afad563f8f158e99126c5aab1eb
+python -m freya.task_cli --task-dir /absolute/local/freya-tasks show task-REPLACE
+python -m freya.task_cli --task-dir /absolute/local/freya-tasks \
+  run task-REPLACE --expected-plan REPLACE_WITH_INSPECTED_PLAN_HASH
+python -m freya.task_cli --task-dir /absolute/local/freya-tasks verify task-REPLACE
+```
+
+Global `--db-path` and `--vault-root` select the source catalog; the project must
+be built-in or accepted. The remote repository is explicitly supplied for this
+task and is not inferred from local Git config or registered as project fact.
+Secret-shaped repository input is rejected before saving a plan or making a
+request. Repository and SHA are normalized to lowercase. The attempt is pinned: the
+report makes no assertion about a newer rerun, the branch tip or another workflow.
+Private resources and enterprise hosts are unsupported. No token or proxy is
+loaded, including from GitHub environment variables, Git config or `.netrc`.
+TLS verifies the fixed hostname against OpenSSL's compiled system CA locations;
+`SSL_CERT_FILE`, `SSL_CERT_DIR` and `SSLKEYLOGFILE` overrides are ignored. Session
+key logging is disabled. Missing system CA locations fail closed. Environment
+customization of TLS trust is unsupported for this fixed public profile.
+
+`show` checks the saved plan and journal without networking. `run` makes at most
+two credential-free GET requests; `verify` makes one. Each response is at most
+256,000 bytes; compressed responses, redirects and automatic retries are refused.
+The API version is fixed at 2026-03-10. A shared 20-second transport deadline is
+checked before requests and between bounded `read1` calls, with socket timeouts.
+This is not a process-killing wall-clock limit: operating-system DNS resolution
+and header/socket reads can exceed the remaining deadline before control returns.
+The client closes the response and rejects a late result when control returns.
+
+`service.json` contains only the normalized scope, numeric workflow identity,
+completed status, allowlisted conclusion and a locally constructed GitHub link.
+Remote prose, response URLs, logs, job steps and artifact bytes are excluded.
+Success means the specified attempt reports `success` and two normalized reads
+match, with exact owned-file read-back. Both reads use GitHub's endpoint; they do
+not independently reproduce CI execution or certify all required jobs. A stable
+non-success conclusion records FAILED with a verified report. The CLI exits 2
+for non-SUCCEEDED run/verify results. Failed transport/identity checks before the
+write have no report; errors after a write require recovery and retain the file.
+
+Completed replay checks local integrity and reports NOT_RECHECKED remote
+freshness without network calls. `verify` reads the service again but leaves
+historical journal state unchanged. If execution stops after STARTED, another
+`run` records RECOVERY_REQUIRED without repeating a request. Use the existing
+`recover TASK --expected-plan HASH` command: only an exactly matching, durably
+owned report may be removed. Unowned, replaced, linked or edited files are
+preserved for inspection. There are no remote mutations to undo. The existing
+[private workspace and ownership limits](verified-tasks.md) apply.
+
+## Validation — 2 December 2026
+
+**992 pytest tests and eight standalone suites pass**, including 88 new service
+cases. Synthetic responses exercise the real HTTPS client, including strict
+scope, secret-shaped input rejection, credential/header isolation, redirects, HTTP/encoding/byte/deadline
+failures, built-in projects without custom configuration, remote identity and conclusion validation, changed metadata, source
+catalog changes, failed reports, replay and interrupted-output recovery. The
+fresh installed CLI flow covers both success and failed conclusions, read-back,
+fresh verification, offline preparation and replay without network requests.
+The CI installed-package step now runs this service flow in all ten supported
+Linux/macOS Intel × Python 3.10–3.14 jobs.
+
+A live anonymous check of the public FREYA run shown above succeeded in about
+one second, created a 505-byte report, independently fetched the same attempt,
+verified it again and replayed without a request. Its synthetic local catalog
+database remained byte-identical, with zero source files, model calls, remote
+writes or production operations. Processing budgets and isolated release
+preparation pass without activating a service. Production remains PLAN_ONLY;
+canonical notes and recovery history are unchanged.
+
+Evidence: [live trial](/Users/yoboxo/freya_backups/service_checks_20261202/live_validation.json),
+[installed flow](/Users/yoboxo/freya_backups/service_checks_20261202/installed_service.json)
+and [batch report](/Users/yoboxo/freya_backups/service_checks_20261202/validation.json).
+This is one read-only service contract; goal-selector expansion, service writes,
+multi-action control and milestone-3 cancellation/resume remain open.
+
+OpenCode review prompted explicit system TLS trust without environment key
+logging, library-result redaction and a plan-byte check before directory
+creation. Regressions cover those fixes. Built-in project names are intentionally
+supported alongside accepted projects: this task consumes no registered source
+files and the remote scope is an explicit operator input. The documented socket/
+deadline behavior remains a cooperative transport limit, not a hard wall-clock
+supervisor. These two design choices were retained after review.

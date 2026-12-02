@@ -1,14 +1,16 @@
-"""Dispatch two fixed task kinds with optional operator-scoped goal selection."""
+"""Dispatch fixed local/service tasks with operator-scoped goal selection."""
 from .task_tools import MAX_PLAN_BYTES, TaskError, decode
 from .tasks import TaskService
 from .terminal_tasks import JsonCheckService, SCHEMA, SELECTED_SCHEMA
 from .task_selection import prepare_goal
+from .service_tasks import GitHubCheckService, SCHEMA as SERVICE_SCHEMA
 
 
 class TaskRunner:
     def __init__(self, db_path, vault_root, task_dir, *, create_workspace=True):
         self.brief = TaskService(db_path, vault_root, task_dir, create_workspace=create_workspace)
         self.check = JsonCheckService(self.brief.context, self.brief.workspace)
+        self.github = GitHubCheckService(self.brief.context, self.brief.workspace)
 
     def prepare(self, *args, **kwargs):
         return self.brief.prepare(*args, **kwargs)
@@ -18,6 +20,9 @@ class TaskRunner:
 
     def prepare_goal(self, *args, **kwargs):
         return prepare_goal(self, *args, **kwargs)
+
+    def prepare_github(self, project, repository, run_id, attempt, head_sha):
+        return self.github.prepare(project, repository, run_id, attempt, head_sha)
 
     def _backend(self, task_id):
         with self.brief.workspace.task(task_id) as handle:
@@ -34,6 +39,8 @@ class TaskRunner:
             return self.brief
         if schema in {SCHEMA, SELECTED_SCHEMA}:
             return self.check
+        if schema == SERVICE_SCHEMA:
+            return self.github
         raise TaskError("UNSUPPORTED_TASK_PLAN")
 
     def inspect(self, task_id):

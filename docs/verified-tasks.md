@@ -9,7 +9,9 @@ retrieval, creation of one new brief, and independent verification. This is the
 first working action/verification slice. A separate [bounded JSON terminal
 profile](terminal-checks.md) now validates explicitly registered repository files;
 [bounded goal selection](task-selection.md) can now choose between these two
-fixed tasks. General tool selection and service actions remain future work.
+fixed tasks. A separate [public GitHub service check](service-checks.md) now
+reports one explicitly scoped workflow run attempt. General tool selection and
+service writes remain future work.
 
 ## Prepare, inspect and run
 

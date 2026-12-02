@@ -1,4 +1,4 @@
-"""Prepare, run, inspect, verify or recover a project brief or fixed JSON check."""
+"""Prepare, run, inspect, verify or recover a fixed project task."""
 import argparse
 import json
 from pathlib import Path
@@ -44,6 +44,12 @@ def main(argv=None):
     check = commands.add_parser("prepare-check", help="Preview a fixed JSON check of explicitly registered repository files")
     check.add_argument("project")
     check.add_argument("--file", action="append", required=True, dest="files", help="Vault-relative JSON path (repeatable)")
+    github = commands.add_parser("prepare-github", help="Offline preview of a public GitHub Actions run-attempt check")
+    github.add_argument("project")
+    github.add_argument("--repository", required=True, help="Explicit public owner/repository")
+    github.add_argument("--run-id", required=True, type=int)
+    github.add_argument("--attempt", required=True, type=int)
+    github.add_argument("--head-sha", required=True, help="Exact 40-character commit SHA expected from the service")
     goal = commands.add_parser("prepare-goal", help="Select one fixed task within explicitly allowed capabilities and inputs")
     goal.add_argument("project")
     goal.add_argument("goal")
@@ -63,12 +69,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         service = TaskRunner(args.db_path, args.vault_root, args.task_dir,
-                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal"})
+                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github"})
         if args.command == "prepare":
             result = service.prepare(args.project, args.goal, args.query, limit=args.limit,
                                      client_factory=(lambda: _client(args.config)) if args.ask else None)
         elif args.command == "prepare-check":
             result = service.prepare_check(args.project, args.files)
+        elif args.command == "prepare-github":
+            result = service.prepare_github(args.project, args.repository, args.run_id, args.attempt, args.head_sha)
         elif args.command == "prepare-goal":
             result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,
                                          limit=args.limit, select=args.select,

@@ -98,6 +98,27 @@ With focused development and working model/chat access, a useful project-assista
 - [x] Demonstrate milestone 2's first create-only file task with independent verification and recovery.
 - [ ] Demonstrate milestones 2–4 in sequence.
 
+### First bounded service check (milestone-2 slice) — 2 December
+
+The [public GitHub Actions check](service-checks.md) pins an operator-supplied
+repository, run attempt and commit in an offline immutable preview. A run makes
+two bounded, credential-free GET requests to one fixed GitHub endpoint, creates
+`service.json` in the private task workspace and compares independently fetched
+normalized metadata with exact owned-file read-back. Non-success conclusions
+retain a verified FAILED report. Completed replay makes no request; interrupted
+work requires explicit owned-output recovery. Existing brief/JSON plans and the
+two-capability goal selector retain their contracts.
+
+**992 pytest tests and eight standalone suites pass**, with 88 new service cases
+and an installed success/failure flow included in the ten-job CI matrix. A live
+public FREYA run check succeeded anonymously in under a second, with a
+505-byte verified report and unchanged synthetic source database. Processing
+budgets and isolated release preparation pass. Production remains PLAN_ONLY
+without activation; canonical notes and recovery records are unchanged. This
+checks remote run metadata, not job completeness or deployment health. Service
+writes, selector expansion, multi-action control and cancellation/resume remain
+open.
+
 ### Bounded goal-to-task selection (milestone-2 slice) — 2 December
 
 The [goal-preparation workflow](task-selection.md) selects one existing brief or

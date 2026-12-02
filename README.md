@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Bounded public service checks — 2 December 2026
+
+The [public GitHub Actions task](docs/service-checks.md) checks one explicit run
+attempt and commit, creates a local report and verifies it against a second
+credential-free service read. It complements the fixed brief/JSON tasks and
+[bounded goal selector](docs/task-selection.md). **992 tests and eight standalone
+suites pass**; an isolated live public-run trial passed with unchanged local
+source state. Production remains PLAN_ONLY without deployment. Broader service
+writes, multi-action planning and cancellation/resume remain ahead.
+
 ## First verified project task — 1 December 2026
 
 The [task runner](docs/verified-tasks.md) now prepares a source-cited brief,

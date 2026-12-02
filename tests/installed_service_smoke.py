@@ -1,0 +1,85 @@
+"""Installed public-service CLI flow with synthetic HTTPS; no external request."""
+import argparse
+from contextlib import redirect_stdout
+import hashlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+from unittest.mock import patch
+
+from freya import github_check, task_cli
+from freya.projects import ProjectService
+from freya.state_store import FreyaStateStore
+
+
+def validate(base):
+    root = base / "vault"
+    root.mkdir()
+    db = base / "state.sqlite3"
+    store = FreyaStateStore(db)
+    projects = ProjectService(store, root)
+    request = projects.prepare({"name": "Lumen", "canonical_path": "Notion/Lumen/Lumen.md", "aliases": [],
+                                "sources": [{"kind": "repository", "path": "Projects/Lumen", "scope": "tree"}]})
+    projects.decide(request["request_id"], "ACCEPT", reviewer="fixture", reason="Isolated service task")
+    store._conn.close()
+    fingerprint = hashlib.sha256(db.read_bytes()).hexdigest()
+    scope = {"repository": "owner/repo", "run_id": 123, "attempt": 1, "head_sha": "a" * 40}
+    calls, results = [], []
+    conclusion = ["success"]
+
+    class Response(io.BytesIO):
+        status = 200
+        headers = {"Content-Type": "application/json"}
+
+        def geturl(self):
+            return github_check.endpoint(scope)
+
+    def open_http(opener, req, timeout):
+        assert req.full_url == github_check.endpoint(scope) and req.get_method() == "GET" and req.data is None
+        assert not any(k.lower() in {"authorization", "cookie", "proxy-authorization"} for k, v in req.header_items())
+        calls.append(req.full_url)
+        return Response(json.dumps({"id": 123, "run_attempt": 1, "head_sha": scope["head_sha"], "workflow_id": 456,
+            "repository": {"full_name": "owner/repo", "private": False}, "status": "completed", "conclusion": conclusion[0]}).encode())
+
+    args = ["--db-path", str(db), "--vault-root", str(root), "--task-dir", str(base / "tasks")]
+
+    def invoke(*tail, expected=0):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = task_cli.main(args + list(tail))
+        result = json.loads(out.getvalue())
+        assert code == expected, result
+        return result
+
+    with patch("urllib.request.OpenerDirector.open", open_http):
+        for outcome, status, code in [("success", "SUCCEEDED", 0), ("failure", "FAILED", 2)]:
+            conclusion[0] = outcome
+            prior = len(calls)
+            task = invoke("prepare-github", "Lumen", "--repository", "owner/repo", "--run-id", "123",
+                          "--attempt", "1", "--head-sha", scope["head_sha"])
+            task_id, digest = task["task_id"], task["plan_hash"]
+            assert len(calls) == prior and invoke("show", task_id)["status"] == "PREPARED"
+            assert invoke("run", task_id, "--expected-plan", digest, expected=code)["status"] == status
+            assert len(calls) == prior + 2
+            verification = invoke("verify", task_id, expected=code)["verification"]
+            assert verification["read_back"] == "MATCH" and verification["independent_fetch"] == "MATCH"
+            assert invoke("run", task_id, "--expected-plan", digest, expected=code)["replayed"]
+            assert len(calls) == prior + 3
+            results.append({"status": status, "replayed_without_network": True, "verification": verification})
+    assert hashlib.sha256(db.read_bytes()).hexdigest() == fingerprint and list(root.iterdir()) == []
+    return {"schema": "freya.installed-service-validation.v1", "python": sys.version, "results": results,
+            "synthetic_http_requests": len(calls), "external_requests": 0, "remote_writes": 0,
+            "database_and_sources_unchanged": True, "canonical_operations": 0, "production_operations": 0}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="freya-installed-service-") as folder:
+        report = validate(Path(folder))
+    if args.output:
+        args.output.write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report, indent=2))
