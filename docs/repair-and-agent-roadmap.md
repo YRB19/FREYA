@@ -89,6 +89,26 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Bounded repeated continuation and restart inspection — 3 December
+
+[Repeated continuation](repeated-continuation.md) adds opt-in v6 previews with at
+most four stopped ancestor sequences, including migration from v5. Flat receipts
+bind all ancestor snapshots, original goal/order and verified completed prefixes;
+every boundary requires durable parent admission. Preview and pre-action checks
+hold all ancestor/control/child leases and verify each completed child once.
+Only untouched suffix actions run. Legacy v5 retains its one-hop contract.
+Read-only `reconcile` reports stored restart state and next steps without actions,
+freshness verification, recovery or journal changes.
+
+**1274 pytest tests and eight standalone suites pass**, including 48 new cases,
+fresh installed CLI chains, budgets and isolated release preparation. An installed
+cross-process trial cancelled twice during active work, completed only the final
+untouched JSON check, verified all outputs and replayed. Ancestor/prefix records,
+source files and database stayed unchanged. OpenCode returned quota HTTP 429;
+local review and verified Git fallback apply. No production activation or
+canonical/recovery-history change occurred. Automatic restart execution,
+child retries/replacements and durable preferences remain open milestone-3 work.
+
 ### Inspected sequence continuation (milestone-3 slice) — 3 December
 
 [Continuation](sequence-continuation.md) prepares a new cancellable v5 plan for the

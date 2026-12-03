@@ -76,7 +76,8 @@ def main(argv=None):
     continuation.add_argument("task_id")
     continuation.add_argument("--expected-plan", required=True)
     continuation.add_argument("--expected-journal", required=True, help="Journal hash from source sequence inspection")
-    for command in ("show", "verify", "run", "recover", "cancel"):
+    continuation.add_argument("--repeatable", action="store_true", help="Bind up to four stopped source sequences in a new continuation")
+    for command in ("show", "verify", "run", "recover", "cancel", "reconcile"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
         if command in {"run", "recover", "cancel"}:
@@ -97,7 +98,7 @@ def main(argv=None):
                 [{"task_id": child, "plan_hash": digest} for child, digest in args.step],
                 client_factory=(lambda: _client(args.config)) if args.ask else None, cancellable=args.cancellable)
         elif args.command == "prepare-continuation":
-            result = service.prepare_continuation(args.task_id, args.expected_plan, args.expected_journal)
+            result = service.prepare_continuation(args.task_id, args.expected_plan, args.expected_journal, repeatable=args.repeatable)
         elif args.command == "prepare-goal":
             github_scope = {"repository": args.repository, "run_id": args.run_id, "attempt": args.attempt, "head_sha": args.head_sha}
             result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,
@@ -106,6 +107,8 @@ def main(argv=None):
                                          client_factory=(lambda: _client(args.config)) if args.ask else None)
         elif args.command == "show":
             result = service.inspect(args.task_id)
+        elif args.command == "reconcile":
+            result = service.reconcile(args.task_id)
         elif args.command == "verify":
             result = service.verify(args.task_id)
         elif args.command == "run":

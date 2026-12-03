@@ -86,10 +86,10 @@ parent history. A late source-record change may invalidate fresh verification
 without changing historical success. Completed replay does not require source
 records to be available, but still requires every bound child artifact and journal.
 
-This is one inspected continuation hop. Continuing from a v5 sequence is rejected;
-repeated interruptions, automatic restart, child retries/replacements and durable
-preferences remain separate work. No model ordering, arguments, branches or loops
-are generated during continuation.
+This default v5 contract permits one inspected continuation hop. Continuing from
+v5 requires the opt-in [bounded v6 workflow](repeated-continuation.md). Automatic
+restart, child retries/replacements and durable preferences remain separate work.
+No model ordering, arguments, branches or loops are generated during continuation.
 
 ## Validation — 3 December 2026
 

@@ -127,9 +127,33 @@ def validate(base):
     assert len(invoke("verify", continuation["task_id"])["verification"]) == 2
     assert invoke("run", continuation["task_id"], "--expected-plan", continuation["plan_hash"])["replayed"]
     assert invoke("show", task_id)["events"] == source_snapshot["events"]
+    # Fresh CLI processes inspect and continue a v5 source through bounded v6
+    # lineage. Cancellation remains scoped to each immutable parent.
+    children = [invoke("prepare-check", "Lumen", "--file", str(valid.relative_to(root))) for _ in range(2)]
+    steps = [value for t in children for value in ("--step", t["task_id"], t["plan_hash"])]
+    source = invoke("prepare-sequence", "Lumen", "Check both configurations again.", *steps, "--cancellable")
+    ancestors = []
+    for schema in ("freya.sequence-task.v5", "freya.sequence-task.v6", "freya.sequence-task.v6"):
+        invoke("cancel", source["task_id"], "--expected-plan", source["plan_hash"])
+        assert invoke("run", source["task_id"], "--expected-plan", source["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+        snapshot = invoke("show", source["task_id"])
+        inspection = invoke("reconcile", source["task_id"])
+        assert inspection["next_step"] == "CONTINUATION_PREVIEW_AVAILABLE"
+        assert inspection["authority"] == "INSPECTION_ONLY" and inspection["source_freshness"] == "NOT_CHECKED"
+        ancestors.append(snapshot)
+        source = invoke("prepare-continuation", source["task_id"], "--expected-plan", source["plan_hash"],
+                        "--expected-journal", snapshot["journal_hash"], *(["--repeatable"] if schema.endswith("v6") else []))
+        assert source["plan"]["schema"] == schema
+    assert len(source["plan"]["continuation"]["sources"]) == 3
+    assert invoke("run", source["task_id"], "--expected-plan", source["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", source["task_id"])["verification"]) == 2
+    assert invoke("run", source["task_id"], "--expected-plan", source["plan_hash"])["replayed"]
+    assert invoke("reconcile", source["task_id"])["next_step"] == "HISTORICAL_SUCCESS_NOT_REVERIFIED"
+    assert all(invoke("show", a["task_id"])["events"] == a["events"] for a in ancestors)
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
+            "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
 
 

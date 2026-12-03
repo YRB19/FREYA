@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Bounded continuation and restart inspection — 3 December 2026
+
+[Repeated continuation](docs/repeated-continuation.md) now binds up to four
+stopped ancestor sequences and runs only the untouched suffix under a newly
+inspected hash. Read-only `reconcile` reports restart state without executing or
+rewriting history. **1274 tests and eight standalone suites pass**, including 48
+new cases and an installed trial that cancelled twice before completing the last
+task. Production stays PLAN_ONLY without activation. Automatic restart execution,
+child retries/replacements and durable preferences remain ahead.
+
 ## Inspected sequence continuation — 3 December 2026
 
 [Continuation](docs/sequence-continuation.md) verifies completed work from a stopped

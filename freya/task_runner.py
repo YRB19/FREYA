@@ -29,8 +29,14 @@ class TaskRunner:
     def prepare_sequence(self, project, goal, steps, **kwargs):
         return self.sequence.prepare(project, goal, steps, **kwargs)
 
-    def prepare_continuation(self, source_id, expected_plan, expected_journal):
-        return self.sequence.continuation.prepare(source_id, expected_plan, expected_journal)
+    def prepare_continuation(self, source_id, expected_plan, expected_journal, *, repeatable=False):
+        if type(repeatable) is not bool:
+            raise TaskError("INVALID_CONTINUATION_POLICY")
+        service = self.sequence.repeated if repeatable else self.sequence.continuation
+        return service.prepare(source_id, expected_plan, expected_journal)
+
+    def reconcile(self, task_id):
+        return self.sequence.reconcile(task_id)
 
     def _backend(self, task_id):
         with self.brief.workspace.task(task_id) as handle:
