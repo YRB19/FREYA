@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Durable presentation preferences — 3 December 2026
+
+[Preferences](docs/durable-preferences.md) now persist response detail and suggestion
+visibility, with global defaults and project overrides. Changes require an
+inspected revision hash and retain an audit history. Explicit read-only reasoning
+uses a captured presentation snapshot outside citable project evidence.
+**1339 tests and eight standalone suites pass**, including 65 new cases and an
+installed cross-process/synthetic OpenAI trial. Production stays PLAN_ONLY without
+activation. Explicit child retry policies and automatic restart execution remain
+open milestone-3 work.
+
 ## Bounded continuation and restart inspection — 3 December 2026
 
 [Repeated continuation](docs/repeated-continuation.md) now binds up to four

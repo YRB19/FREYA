@@ -89,6 +89,28 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Durable presentation preferences (milestone-3 slice) — 3 December
+
+[Preferences](durable-preferences.md) persist two typed presentation settings in a
+private vault-bound store outside project evidence: response detail and suggestion
+visibility. Global defaults and accepted-project overrides have hash-linked audit
+revisions, inspected-head updates, nonblocking leases and atomic publication.
+Explicit `--preferences-dir` reasoning captures and hashes only the effective
+presentation snapshot, separately from citations. Suggestion omission is enforced
+locally; evidence authority, unknowns, providers/budgets and task execution stay
+under their existing contracts. No preferences are inferred from chats or models.
+
+**1339 pytest tests and eight standalone suites pass**, including 65 new cases,
+four fresh installed CLI flows, budgets and isolated release preparation. A
+cross-process trial persisted global/project overrides, refused a stale update
+and applied them through synthetic OpenAI transport while preserving citations,
+unknowns, preference history, source files and the project database. OpenCode
+returned quota HTTP 429; local review and verified Git fallback apply. Production
+was not activated; canonical notes and recovery history were not touched. Child
+retry/replacement policy and automatic restart execution remain open. The pilot's
+32 active scopes, 256 revisions and 256000-byte limits require explicit future
+migration rather than automatic history pruning.
+
 ### Bounded repeated continuation and restart inspection — 3 December
 
 [Repeated continuation](repeated-continuation.md) adds opt-in v6 previews with at

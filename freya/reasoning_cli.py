@@ -10,7 +10,10 @@ from .openai_provider import OpenAIConfig, OpenAIClient
 from .config import state_db, vault_root
 from .project_context import ContextError, ProjectContext
 from .projects import ProjectError
-from .reasoning import prepare, answer
+from .reasoning import prepare, answer, with_preferences
+from .preferences import PreferenceStore
+from .presentation import PreferenceError
+from .task_tools import TaskError
 
 
 def main(argv=None):
@@ -25,10 +28,14 @@ def main(argv=None):
                         help="Explicit provider; defaults to OpenAI. No automatic fallback")
     parser.add_argument("--ask", action="store_true", help="Send the redacted verified packet to the selected provider; preview is the default")
     parser.add_argument("--config", type=Path, help="JSON model, rates and limits; required with --ask")
+    parser.add_argument("--preferences-dir", type=Path, help="Explicit private presentation store; read-only snapshot, no action authority")
     args = parser.parse_args(argv)
     try:
         packet = prepare(ProjectContext(args.db_path, args.vault_root), args.project,
                          args.question, args.query, limit=args.limit)
+        if args.preferences_dir is not None:
+            preferences = PreferenceStore(args.preferences_dir, args.vault_root)
+            packet = with_preferences(packet, preferences.snapshot(packet['project']))
         if not args.ask:
             result = {"status": "PREVIEW", "packet": packet, "model_called": False}
         elif not packet["evidence"]:
@@ -49,7 +56,7 @@ def main(argv=None):
             result = answer(packet, client_type(config))
         print(json.dumps(result, indent=2))
         return 0
-    except (ContextError, ProjectError, ReasoningError) as exc:
+    except (ContextError, ProjectError, ReasoningError, PreferenceError, TaskError) as exc:
         print(json.dumps({"error": str(exc)}))
     except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         print(json.dumps({"error": "project evidence or local configuration unavailable; no answer produced"}))

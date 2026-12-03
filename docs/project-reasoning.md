@@ -9,6 +9,13 @@ draft into a create-only artifact; general terminal/service tasks remain future 
 
 ## Preview and ask
 
+Optional [durable presentation preferences](durable-preferences.md) apply with
+`--preferences-dir /absolute/local/freya-preferences`. The packet binds the selected
+revision and effective response detail/suggestion settings outside citable evidence.
+The store must already be initialized; omitting this option preserves the default
+behavior. Preferences grant no approval or tool authority and cannot alter model
+or cost configuration.
+
 ```sh
 python -m freya.reasoning_cli UsageOS 'What database decision was recorded?' --query PostgreSQL
 python -m freya.reasoning_cli UsageOS 'What database decision was recorded?' --query PostgreSQL --ask --config /absolute/local/openai.json
