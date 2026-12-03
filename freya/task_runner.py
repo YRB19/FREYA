@@ -29,6 +29,9 @@ class TaskRunner:
     def prepare_sequence(self, project, goal, steps, **kwargs):
         return self.sequence.prepare(project, goal, steps, **kwargs)
 
+    def prepare_continuation(self, source_id, expected_plan, expected_journal):
+        return self.sequence.continuation.prepare(source_id, expected_plan, expected_journal)
+
     def _backend(self, task_id):
         with self.brief.workspace.task(task_id) as handle:
             raw, _ = handle.read("plan.json", MAX_PLAN_BYTES)

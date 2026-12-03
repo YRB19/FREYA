@@ -89,6 +89,26 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Inspected sequence continuation (milestone-3 slice) — 3 December
+
+[Continuation](sequence-continuation.md) prepares a new cancellable v5 plan for the
+exact untouched suffix of a cancelled or safely interrupted v1–v4 sequence.
+Source plan/journal/cancellation hashes, original goal/order and fresh prefix
+verification bind preparation and pre-action checks under source/control/all-child
+leases. An admitted child with an unflushed parent success receipt is adopted only
+after independent verification; uncertain/failed/recovered children are rejected.
+Source history stays intact. Execution, cancellation and no-network replay use
+existing fixed task boundaries; one remaining child is supported.
+
+**1226 pytest tests and eight standalone suites pass**, including 41 new cases,
+fresh installed CLI flows, budgets and isolated release preparation. A fresh-process
+trial cancelled after one JSON check, prepared and executed the remaining two,
+verified all three outputs and replayed with unchanged source/prefix journals,
+source files and database. OpenCode returned quota HTTP 429; local review and
+verified Git fallback apply. No production activation or canonical/recovery-history
+mutation occurred. Repeated continuation from v5, automatic restart, child retries
+and durable preferences remain open.
+
 ### Cooperative sequence cancellation (milestone-3 slice) — 3 December
 
 [Cancellation](sequence-cancellation.md) adds opt-in v3/v4 sequence plans and an

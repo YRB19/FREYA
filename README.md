@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Inspected sequence continuation — 3 December 2026
+
+[Continuation](docs/sequence-continuation.md) verifies completed work from a stopped
+sequence and prepares only its untouched suffix under a new inspected hash.
+Source plan/journal/cancellation snapshots and prefix verification are checked
+again before execution. One remaining task is supported; uncertain children are
+never retried. **1226 tests and eight standalone suites pass**, including 41 new
+cases and an installed cross-process cancellation → continuation trial. Production
+remains PLAN_ONLY without deployment. Repeated continuation/restart and durable
+preferences remain ahead.
+
 ## Cooperative sequence cancellation — 3 December 2026
 
 [Cancellation](docs/sequence-cancellation.md) is now available for explicitly

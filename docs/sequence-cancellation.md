@@ -1,5 +1,8 @@
 # Cooperative sequence cancellation
 
+[Inspected continuation](sequence-continuation.md) can now prepare an untouched
+suffix from a stopped v1–v4 sequence under a new plan hash.
+
 Implementation plan recorded before code, 3 December 2026.
 
 Add opt-in cancellable sequence schemas v3 (operator order) and v4 (model order),

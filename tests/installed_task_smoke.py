@@ -119,9 +119,17 @@ def validate(base):
     assert invoke("run", task_id, "--expected-plan", digest, expected_code=2)["status"] == "CANCELLED"
     assert invoke("run", task_id, "--expected-plan", digest, expected_code=2)["replayed"]
     assert all(invoke("show", t["task_id"])["status"] == "PREPARED" for t in children)
+    source_snapshot = invoke("show", task_id)
+    continuation = invoke("prepare-continuation", task_id, "--expected-plan", digest,
+                          "--expected-journal", source_snapshot["journal_hash"])
+    assert continuation["plan"]["schema"] == "freya.sequence-task.v5"
+    assert invoke("run", continuation["task_id"], "--expected-plan", continuation["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", continuation["task_id"])["verification"]) == 2
+    assert invoke("run", continuation["task_id"], "--expected-plan", continuation["plan_hash"])["replayed"]
+    assert invoke("show", task_id)["events"] == source_snapshot["events"]
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
-            "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "source_and_database_unchanged": True,
+            "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
 
 

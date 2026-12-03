@@ -72,6 +72,10 @@ def main(argv=None):
     sequence.add_argument("--ask", action="store_true", help="Opt into one bounded OpenAI proposal of candidate order")
     sequence.add_argument("--config", type=Path)
     sequence.add_argument("--cancellable", action="store_true", help="Enable cooperative cancellation between child admissions")
+    continuation = commands.add_parser("prepare-continuation", help="Verify stopped sequence prefix and preview untouched suffix")
+    continuation.add_argument("task_id")
+    continuation.add_argument("--expected-plan", required=True)
+    continuation.add_argument("--expected-journal", required=True, help="Journal hash from source sequence inspection")
     for command in ("show", "verify", "run", "recover", "cancel"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
@@ -80,7 +84,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         service = TaskRunner(args.db_path, args.vault_root, args.task_dir,
-                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github", "prepare-sequence"})
+                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github", "prepare-sequence", "prepare-continuation"})
         if args.command == "prepare":
             result = service.prepare(args.project, args.goal, args.query, limit=args.limit,
                                      client_factory=(lambda: _client(args.config)) if args.ask else None)
@@ -92,6 +96,8 @@ def main(argv=None):
             result = service.prepare_sequence(args.project, args.goal,
                 [{"task_id": child, "plan_hash": digest} for child, digest in args.step],
                 client_factory=(lambda: _client(args.config)) if args.ask else None, cancellable=args.cancellable)
+        elif args.command == "prepare-continuation":
+            result = service.prepare_continuation(args.task_id, args.expected_plan, args.expected_journal)
         elif args.command == "prepare-goal":
             github_scope = {"repository": args.repository, "run_id": args.run_id, "attempt": args.attempt, "head_sha": args.head_sha}
             result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,

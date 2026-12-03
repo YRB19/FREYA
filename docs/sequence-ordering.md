@@ -1,5 +1,8 @@
 # Model-suggested fixed sequence order
 
+[Inspected continuation](sequence-continuation.md) can now prepare an untouched
+suffix from a stopped v1–v4 sequence under a new plan hash.
+
 [Opt-in cooperative cancellation](sequence-cancellation.md) now adds new sequence
 versions; earlier plans retain their original contracts.
 
