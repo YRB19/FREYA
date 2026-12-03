@@ -124,3 +124,9 @@ Scoped OpenCode review returned provider.quota HTTP 429. Local diff review and
 verified Git fallback apply. No production activation, canonical operation or
 production recovery-history rewrite occurred. Replacement-aware continuation
 and automatic restart execution remain open.
+
+
+[Replacement-chain continuation](replacement-continuation.md) now supports
+explicitly continuing safely cancelled/interrupted v7/v8 work through a bounded
+v9 lineage. It retains all failed replacement evidence and claims; legacy
+continuation and replacement limits remain unchanged.

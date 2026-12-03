@@ -89,6 +89,31 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Inspected continuation for replacement chains (milestone-3 slice) — 4 December
+
+[Replacement-aware continuation](replacement-continuation.md) adds explicit v9
+previews for safely cancelled/interrupted v7/v8 chains and later v9 stops. It
+retains all failed replacement snapshots, owned historical reports and original
+claims, verifies the complete successful prefix and runs only the exact untouched
+suffix. Unflushed child success requires its exact admitted boundary and fresh
+verification. One durable continuation successor per source and a flat four-source
+limit prevent sibling preparations or unbounded continuation. Existing replacement
+limits and legacy continuation policies remain intact. All unique historical/
+current child and ancestor/control leases remain held through publication and
+execution; completed replay is local and ancestor-independent.
+
+**1656 pytest tests and eight standalone suites pass**, including 88 new cases,
+four fresh installed CLI flows, constrained fresh install/dependency checks,
+performance budgets and isolated release preparation. The installed trial cancels
+a second v8 replacement, continues it through two explicit v9 stops and verifies
+successful suffix completion while preserving diagnostic reports, plans/journals,
+claims and source/database fingerprints. Read-only restart eligibility also checks
+cancellation presence, admission and depth while retaining NOT_CHECKED freshness.
+OpenCode returned quota HTTP 429; local diff review and verified Git fallback
+apply. No production activation, canonical write or recovery-history rewrite
+occurred. Further replacement after v9 failure and automatic restart execution
+remain open.
+
 ### Bounded repeated local replacement (milestone-3 slice) — 3 December
 
 [Repeated replacement](repeated-replacement.md) adds opt-in v8 plans with at most

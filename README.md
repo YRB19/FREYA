@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Continuation for replacement chains — 4 December 2026
+
+[Replacement-aware continuation](docs/replacement-continuation.md) now prepares
+only the untouched suffix after a safely cancelled/interrupted replacement chain.
+New v9 plans bind completed work, failed-attempt history and one durable successor
+per stopped source, capped at four continuation sources. **1656 tests and eight
+standalone suites pass**, including 88 new cases and a fresh-process v8→v9→v9
+trial with preserved diagnostics, claims and source/database fingerprints.
+Production stays PLAN_ONLY without activation. Further replacement after v9
+failure and automatic restart execution remain open.
+
 ## Bounded repeated local replacement — 3 December 2026
 
 [Repeated replacement](docs/repeated-replacement.md) adds opt-in v8 plans capped

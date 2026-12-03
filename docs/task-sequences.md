@@ -167,3 +167,9 @@ flat v8 lineage capped at two replacements total, including prior v7 work.
 Completed prefixes accumulate across exact admitted failure boundaries; every
 ancestor claim and failed report remains pinned. Cancellation-only replacement
 chains still require manual review rather than automatic continuation.
+
+For safely stopped replacement chains, explicit
+[replacement-aware continuation](replacement-continuation.md) verifies completed
+work and prepares only the exact untouched suffix under a new v9 hash. One durable
+continuation successor per source and a four-source cap preserve failed-attempt
+history without retrying uncertain work or resetting replacement limits.

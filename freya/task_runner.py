@@ -33,10 +33,10 @@ class TaskRunner:
     def prepare_sequence(self, project, goal, steps, **kwargs):
         return self.sequence.prepare(project, goal, steps, **kwargs)
 
-    def prepare_continuation(self, source_id, expected_plan, expected_journal, *, repeatable=False):
-        if type(repeatable) is not bool:
+    def prepare_continuation(self, source_id, expected_plan, expected_journal, *, repeatable=False, replacement_aware=False):
+        if type(repeatable) is not bool or type(replacement_aware) is not bool or (repeatable and replacement_aware):
             raise TaskError("INVALID_CONTINUATION_POLICY")
-        service = self.sequence.repeated if repeatable else self.sequence.continuation
+        service = self.sequence.replacement_continuation if replacement_aware else self.sequence.repeated if repeatable else self.sequence.continuation
         return service.prepare(source_id, expected_plan, expected_journal)
 
     def prepare_replacement(self, source_id, expected_plan, expected_journal, candidate, *, repeatable=False):

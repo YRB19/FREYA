@@ -129,3 +129,9 @@ An opt-in [bounded repeated replacement](repeated-replacement.md) now adds v8
 previews with up to two hops total, including a prior v7 hop. The one-hop v7
 contract above remains unchanged. Use `--repeatable` explicitly for the new
 policy; existing successor claims are never rewritten to switch policies.
+
+
+[Replacement-chain continuation](replacement-continuation.md) now supports
+explicitly continuing safely cancelled/interrupted v7/v8 work through a bounded
+v9 lineage. It retains all failed replacement evidence and claims; legacy
+continuation and replacement limits remain unchanged.

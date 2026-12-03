@@ -212,9 +212,37 @@ def validate(base):
     final = invoke(*args)
     assert len(final["plan"]["replacement"]["sources"]) == 2
     assert invoke(*args)["task_id"] == final["task_id"]
-    assert invoke("run", final["task_id"], "--expected-plan", final["plan_hash"])["status"] == "SUCCEEDED"
-    assert len(invoke("verify", final["task_id"])["verification"]) == 3
-    assert invoke("run", final["task_id"], "--expected-plan", final["plan_hash"])["replayed"]
+    # Cancel the final replacement and explicitly continue it twice in fresh
+    # processes. The failed attempts and original successor claims stay pinned.
+    invoke("cancel", final["task_id"], "--expected-plan", final["plan_hash"])
+    assert invoke("run", final["task_id"], "--expected-plan", final["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+    assert invoke("reconcile", final["task_id"])["replacement_continuation"] == "PREVIEW_AVAILABLE_NOT_VERIFIED"
+    def continuation_args(task):
+        snapshot = invoke("show", task["task_id"])
+        return ("prepare-continuation", task["task_id"], "--expected-plan", task["plan_hash"],
+            "--expected-journal", snapshot["journal_hash"], "--replacement-aware")
+    args = continuation_args(final)
+    with local.brief.workspace.task(ancestor["task_id"]):
+        assert invoke(*args, expected_code=2)["error"] == "TASK_BUSY"
+    continued = invoke(*args)
+    assert continued["plan"]["schema"] == "freya.sequence-task.v9"
+    assert invoke(*args)["task_id"] == continued["task_id"]
+    assert invoke("show", final["task_id"])["continuation_successor"]["task_id"] == continued["task_id"]
+    invoke("cancel", continued["task_id"], "--expected-plan", continued["plan_hash"])
+    assert invoke("run", continued["task_id"], "--expected-plan", continued["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+    second = invoke(*continuation_args(continued))
+    assert len(second["plan"]["continuation"]["sources"]) == 2
+    assert invoke("reconcile", continued["task_id"])["next_step"] == "REPLACEMENT_CONTINUATION_PREVIEW_AVAILABLE"
+    sealed = [history(t) for t in (ancestor, first, old, final, continued, *children[:2])]
+    claim_paths = [base / "tasks" / t["task_id"] / name for t, name in
+        ((ancestor, "replacement.json"), (first, "replacement.json"), (final, "continuation.json"), (continued, "continuation.json"))]
+    claims = [p.read_bytes() for p in claim_paths]
+    assert invoke("run", second["task_id"], "--expected-plan", second["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", second["task_id"])["verification"]) == 3
+    assert invoke("run", second["task_id"], "--expected-plan", second["plan_hash"])["replayed"]
+    assert invoke(*continuation_args(continued), expected_code=2)["status"] == "SUCCEEDED"
+    assert sealed == [history(t) for t in (ancestor, first, old, final, continued, *children[:2])]
+    assert claims == [p.read_bytes() for p in claim_paths]
     assert histories == [history(t) for t in (ancestor, first, old, *children[:2])]
     assert hash_file(multi) == multi_hash
     assert before == fingerprint() and not (root / "Notion").exists()
@@ -222,6 +250,8 @@ def validate(base):
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
             "child_replacement": "PASS_FAILED_REPORT_PRESERVED_FRESH_PROCESS",
             "repeated_replacement": "PASS_TWO_HOPS_HISTORY_AND_ANCESTOR_LEASE",
+            "replacement_continuation": "PASS_V8_TO_V9_REPEATED_STOPS_FRESH_PROCESS",
+            "continuation_claims_and_history_unchanged": True,
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
