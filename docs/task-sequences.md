@@ -161,3 +161,9 @@ prepare one fresh child while retaining the verified prefix, untouched suffix
 and historical failure evidence. This uses a new v7 plan and one durable successor
 claim; legacy plans are not rewritten. Service replacement and continuation of
 v7 parents remain outside this initial policy.
+
+Opt-in [repeated local replacement](repeated-replacement.md) extends this with a
+flat v8 lineage capped at two replacements total, including prior v7 work.
+Completed prefixes accumulate across exact admitted failure boundaries; every
+ancestor claim and failed report remains pinned. Cancellation-only replacement
+chains still require manual review rather than automatic continuation.

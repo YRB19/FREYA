@@ -64,12 +64,12 @@ class ChildReplacement(Continuation):
         return {'schema': 'freya.child-replacement-claim.v1', 'source': source, 'candidate': candidate,
                 'task_id': task_id, 'plan_hash': digest}
 
-    def _source(self, handle, control, task_id, expected_plan, expected_journal):
-        from .task_sequences import SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, _hash
+    def _source(self, handle, control, task_id, expected_plan, expected_journal, *, schemas=None):
+        from .task_sequences import SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CANCELLABLE_SCHEMAS, _hash
         if not _hash(expected_plan) or not _hash(expected_journal):
             raise TaskError('EXPECTED_SOURCE_HASHES_REQUIRED')
         plan, digest, events = self.sequence._load(handle, task_id, expected_plan)
-        if plan['schema'] not in (SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA):
+        if plan['schema'] not in (schemas or (SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA)):
             raise TaskError('REPLACEMENT_REQUIRES_ORIGINAL_SEQUENCE')
         if sha256(encoded(events)) != expected_journal:
             raise TaskError('REPLACEMENT_SOURCE_JOURNAL_CHANGED')
@@ -80,7 +80,7 @@ class ChildReplacement(Continuation):
         if count >= len(plan['children']) or sum(e['state'] == 'STEP_STARTED' for e in events) != count + 1:
             raise TaskError('REPLACEMENT_FAILURE_NOT_ADMITTED')
         raw, _ = control.read('cancel.json', 4096)
-        if plan['schema'] in (CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA):
+        if plan['schema'] in CANCELLABLE_SCHEMAS:
             self.sequence._cancel_request(control, task_id, digest)
         elif raw is not None:
             raise TaskError('UNEXPECTED_SOURCE_CANCEL_REQUEST')

@@ -123,3 +123,9 @@ stay unchanged during replacement. See the
 and [validation record](/Users/yoboxo/freya_backups/child_replacement_20261203/validation.json).
 No production activation, canonical writes or production recovery-history changes
 were performed. Multi-hop replacement and automatic restart execution remain open.
+
+
+An opt-in [bounded repeated replacement](repeated-replacement.md) now adds v8
+previews with up to two hops total, including a prior v7 hop. The one-hop v7
+contract above remains unchanged. Use `--repeatable` explicitly for the new
+policy; existing successor claims are never rewritten to switch policies.

@@ -185,10 +185,43 @@ def validate(base):
     assert invoke(*args, expected_code=2)["status"] == "SUCCEEDED"
     assert histories == [history(t) for t in (source, *children[:2])]
     assert hash_file(repair) == fixed_hash
+    # Two explicit replacement hops retain both failed diagnostics. The first
+    # candidate deliberately observes the same invalid fixture; no auto-fix runs.
+    multi = repository / "multi.json"
+    multi.write_text('{"unfinished":}')
+    children = [invoke("prepare-check", "Lumen", "--file", str(p.relative_to(root)))
+                for p in (valid, multi, valid)]
+    steps = [value for t in children for value in ("--step", t["task_id"], t["plan_hash"])]
+    ancestor = invoke("prepare-sequence", "Lumen", "Complete two inspected replacement hops.", *steps)
+    assert invoke("run", ancestor["task_id"], "--expected-plan", ancestor["plan_hash"], expected_code=2)["status"] == "FAILED"
+    old = invoke("prepare-check", "Lumen", "--file", str(multi.relative_to(root)))
+    snapshot = invoke("show", ancestor["task_id"])
+    first = invoke("prepare-replacement", ancestor["task_id"], "--expected-plan", ancestor["plan_hash"],
+        "--expected-journal", snapshot["journal_hash"], "--replacement", old["task_id"], old["plan_hash"], "--repeatable")
+    assert first["plan"]["schema"] == "freya.sequence-task.v8"
+    assert invoke("run", first["task_id"], "--expected-plan", first["plan_hash"], expected_code=2)["status"] == "FAILED"
+    histories = [history(t) for t in (ancestor, first, old, *children[:2])]
+    multi.write_text('{"repaired":true}')
+    multi_hash = hash_file(multi)
+    candidate = invoke("prepare-check", "Lumen", "--file", str(multi.relative_to(root)))
+    snapshot = invoke("show", first["task_id"])
+    args = ("prepare-replacement", first["task_id"], "--expected-plan", first["plan_hash"],
+        "--expected-journal", snapshot["journal_hash"], "--replacement", candidate["task_id"], candidate["plan_hash"], "--repeatable")
+    with local.brief.workspace.task(ancestor["task_id"]):
+        assert invoke(*args, expected_code=2)["error"] == "TASK_BUSY"
+    final = invoke(*args)
+    assert len(final["plan"]["replacement"]["sources"]) == 2
+    assert invoke(*args)["task_id"] == final["task_id"]
+    assert invoke("run", final["task_id"], "--expected-plan", final["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", final["task_id"])["verification"]) == 3
+    assert invoke("run", final["task_id"], "--expected-plan", final["plan_hash"])["replayed"]
+    assert histories == [history(t) for t in (ancestor, first, old, *children[:2])]
+    assert hash_file(multi) == multi_hash
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
             "child_replacement": "PASS_FAILED_REPORT_PRESERVED_FRESH_PROCESS",
+            "repeated_replacement": "PASS_TWO_HOPS_HISTORY_AND_ANCESTOR_LEASE",
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}

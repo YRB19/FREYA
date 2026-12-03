@@ -82,6 +82,7 @@ def main(argv=None):
     retry.add_argument("--expected-plan", required=True)
     retry.add_argument("--expected-journal", required=True, help="Journal hash from source service inspection")
     replacement = commands.add_parser("prepare-replacement", help="Preview one inspected local replacement in an original stopped sequence")
+    replacement.add_argument("--repeatable", action="store_true", help="Bind at most two local replacement hops, including prior v7 work")
     replacement.add_argument("task_id")
     replacement.add_argument("--expected-plan", required=True)
     replacement.add_argument("--expected-journal", required=True)
@@ -110,7 +111,7 @@ def main(argv=None):
             result = service.prepare_continuation(args.task_id, args.expected_plan, args.expected_journal, repeatable=args.repeatable)
         elif args.command == "prepare-replacement":
             result = service.prepare_replacement(args.task_id, args.expected_plan, args.expected_journal,
-                dict(zip(("task_id", "plan_hash"), args.replacement)))
+                dict(zip(("task_id", "plan_hash"), args.replacement)), repeatable=args.repeatable)
         elif args.command == "prepare-retry":
             result = service.prepare_retry(args.task_id, args.expected_plan, args.expected_journal)
         elif args.command == "prepare-goal":

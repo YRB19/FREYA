@@ -89,6 +89,29 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Bounded repeated local replacement (milestone-3 slice) — 3 December
+
+[Repeated replacement](repeated-replacement.md) adds opt-in v8 plans with at most
+two local replacement hops total, counting a prior v7 hop. Flat source/failure
+receipts reconstruct each exact admitted failure edge, preserve the root goal
+and original local request/selection scope, and accumulate a freshly verified
+prefix. One durable successor claim per source prevents sibling attempts; all
+unique ancestor/control/historical/current child leases stay held through
+publication and execution. Both failed replacements and later failed local steps
+are supported. Historical success is never replaced. Completed replay remains
+local and ancestor-independent; explicit verification checks the full lineage.
+
+**1568 pytest tests and eight standalone suites pass**, including 89 new cases,
+four fresh installed CLI flows, constrained fresh install/dependency checks,
+performance budgets and isolated release preparation. The installed task trial
+fails an original and first replacement, then completes the second after an
+explicit fixture input fix. It proves idempotent preparation, cross-process
+ancestor lease refusal and unchanged historical plans/journals/diagnostics plus
+source/database fingerprints. OpenCode returned quota HTTP 429; local review and
+verified Git fallback apply. No production activation, canonical operation or
+production recovery-history rewrite occurred. Replacement-aware continuation
+for safely stopped chains and automatic restart execution remain open.
+
 ### Inspected local child replacement (milestone-3 slice) — 3 December
 
 [Child replacement](child-replacement.md) adds v7 previews for one admitted failed

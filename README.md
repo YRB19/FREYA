@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Bounded repeated local replacement — 3 December 2026
+
+[Repeated replacement](docs/repeated-replacement.md) adds opt-in v8 plans capped
+at two local replacement hops total, including prior v7 work. Each exact admitted
+failure, successor claim and historical report remains bound; the verified prefix
+can grow as later steps complete. **1568 tests and eight standalone suites pass**,
+including 89 new cases and an installed fresh-process two-hop trial. Production
+stays PLAN_ONLY without activation. Replacement-aware continuation and automatic
+restart execution remain open.
+
 ## Inspected local sequence child replacement — 3 December 2026
 
 [Child replacement](docs/child-replacement.md) prepares one fresh brief or JSON

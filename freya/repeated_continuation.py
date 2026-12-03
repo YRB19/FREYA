@@ -42,13 +42,13 @@ class RepeatedContinuation(Continuation):
                 'journal_hash': receipt['source_journal_hash'], 'cancel_sha256': receipt['source_cancel_sha256']}
 
     def _load_source(self, stack, task_id, expected_plan, expected_journal):
-        from .task_sequences import CANCELLABLE_SCHEMAS, REPLACEMENT_SCHEMA, _hash
+        from .task_sequences import CANCELLABLE_SCHEMAS, REPLACEMENT_SCHEMAS, _hash
         if not _hash(expected_plan) or not _hash(expected_journal):
             raise TaskError('EXPECTED_SOURCE_HASHES_REQUIRED')
         handle = stack.enter_context(self.workspace.task(task_id))
         control = stack.enter_context(self.workspace.task(task_id, control=True))
         plan, digest, events = self.sequence._load(handle, task_id, expected_plan)
-        if plan["schema"] == REPLACEMENT_SCHEMA:
+        if plan["schema"] in REPLACEMENT_SCHEMAS:
             raise TaskError("REPLACEMENT_CONTINUATION_REFUSED")
         if sha256(encoded(events)) != expected_journal:
             raise TaskError('SOURCE_JOURNAL_CHANGED')
