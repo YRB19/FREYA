@@ -150,9 +150,46 @@ def validate(base):
     assert invoke("run", source["task_id"], "--expected-plan", source["plan_hash"])["replayed"]
     assert invoke("reconcile", source["task_id"])["next_step"] == "HISTORICAL_SUCCESS_NOT_REVERIFIED"
     assert all(invoke("show", a["task_id"])["events"] == a["events"] for a in ancestors)
+    # Failed diagnostics are historical evidence: fix a separate fixture input,
+    # then explicitly bind a fresh local child without rewriting old records.
+    repair = repository / "repair.json"
+    repair.write_text('{"unfinished":}')
+    children = [invoke("prepare-check", "Lumen", "--file", str(p.relative_to(root)))
+                for p in (valid, repair, valid)]
+    steps = [value for t in children for value in ("--step", t["task_id"], t["plan_hash"])]
+    source = invoke("prepare-sequence", "Lumen", "Complete the fixed local checks.", *steps, "--cancellable")
+    assert invoke("run", source["task_id"], "--expected-plan", source["plan_hash"], expected_code=2)["status"] == "FAILED"
+    def history(task):
+        directory = base / "tasks" / task["task_id"]
+        return {p.name: p.read_bytes() for p in directory.iterdir()
+                if p.name in ("plan.json", "events.jsonl", "cancel.json", "check.json")}
+    histories = [history(t) for t in (source, *children[:2])]
+    repair.write_text('{"repaired":true}')
+    fixed_hash = hash_file(repair)
+    candidate = invoke("prepare-check", "Lumen", "--file", str(repair.relative_to(root)))
+    snapshot = invoke("show", source["task_id"])
+    args = ("prepare-replacement", source["task_id"], "--expected-plan", source["plan_hash"],
+            "--expected-journal", snapshot["journal_hash"], "--replacement", candidate["task_id"], candidate["plan_hash"])
+    from freya.task_runner import TaskRunner
+    local = TaskRunner(db, root, base / "tasks", create_workspace=False)
+    with local.brief.workspace.task(source["task_id"]):
+        assert invoke(*args, expected_code=2)["error"] == "TASK_BUSY"
+    replacement = invoke(*args)
+    assert replacement["plan"]["schema"] == "freya.sequence-task.v7"
+    assert len(replacement["plan"]["replacement"]["prefix"]) == 1
+    assert invoke(*args)["task_id"] == replacement["task_id"]
+    assert invoke("show", source["task_id"])["replacement_successor"]["task_id"] == replacement["task_id"]
+    assert invoke("run", replacement["task_id"], "--expected-plan", replacement["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", replacement["task_id"])["verification"]) == 3
+    assert invoke("run", replacement["task_id"], "--expected-plan", replacement["plan_hash"])["replayed"]
+    assert invoke(*args, expected_code=2)["status"] == "SUCCEEDED"
+    assert histories == [history(t) for t in (source, *children[:2])]
+    assert hash_file(repair) == fixed_hash
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
+            "child_replacement": "PASS_FAILED_REPORT_PRESERVED_FRESH_PROCESS",
+            "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
 

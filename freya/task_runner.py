@@ -39,6 +39,9 @@ class TaskRunner:
         service = self.sequence.repeated if repeatable else self.sequence.continuation
         return service.prepare(source_id, expected_plan, expected_journal)
 
+    def prepare_replacement(self, source_id, expected_plan, expected_journal, candidate):
+        return self.sequence.replacement.prepare(source_id, expected_plan, expected_journal, candidate)
+
     def reconcile(self, task_id):
         return self.sequence.reconcile(task_id)
 

@@ -89,6 +89,30 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Inspected local child replacement (milestone-3 slice) — 3 December
+
+[Child replacement](child-replacement.md) adds v7 previews for one admitted failed
+or confirmed recovered brief/JSON child in an original v1–v4 sequence. The parent
+project/goal, freshly verified completed prefix, original selection request and
+exact untouched suffix remain bound. JSON inputs may refresh without changing
+paths or repository/catalog scope. Historical successes are never replaced; an
+owned failed JSON report can remain as unchanged evidence. One create-only
+successor claim per source bounds this initial policy to one replacement hop.
+All source/control/original-child/candidate leases stay held through publication
+and fresh execution. Cancellable fail-stop execution runs only new work. Replay
+is local; explicit verification also rechecks source history and freshness.
+
+**1479 pytest tests and eight standalone suites pass**, including 77 new cases,
+four installed CLI flows, constrained fresh install/dependency checks, budgets
+and isolated release preparation. The installed task trial performs a failure →
+explicit fixture fix → replacement across fresh CLI processes, proves busy-source
+refusal and idempotent preparation, and preserves old parent/prefix/failed-child
+plans, journals and diagnostics plus source/database fingerprints. Local review
+closed a full candidate-binding check in repeated preparation. OpenCode returned
+quota HTTP 429; local review and verified Git fallback apply. No production
+activation, canonical write or recovery-history rewrite occurred. Multi-hop
+replacement, other tool policies and automatic restart execution remain open.
+
 ### Explicit bounded GitHub check retries (milestone-3 slice) — 3 December
 
 [Service retries](service-retries.md) add offline v3 previews for eligible

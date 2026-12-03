@@ -9,6 +9,7 @@ from .tasks import _events, _record
 from . import sequence_ordering
 from .sequence_continuation import Continuation
 from .repeated_continuation import RepeatedContinuation
+from .child_replacement import ChildReplacement, SCHEMA as REPLACEMENT_SCHEMA
 
 
 SCHEMA = "freya.sequence-task.v1"
@@ -17,7 +18,7 @@ CANCELLABLE_SCHEMA = "freya.sequence-task.v3"
 CANCELLABLE_MODEL_SCHEMA = "freya.sequence-task.v4"
 CONTINUATION_SCHEMA = "freya.sequence-task.v5"
 REPEATED_SCHEMA = "freya.sequence-task.v6"
-CANCELLABLE_SCHEMAS = (CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CONTINUATION_SCHEMA, REPEATED_SCHEMA)
+CANCELLABLE_SCHEMAS = (CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CONTINUATION_SCHEMA, REPEATED_SCHEMA, REPLACEMENT_SCHEMA)
 CONTINUED_SCHEMAS = (CONTINUATION_SCHEMA, REPEATED_SCHEMA)
 CHILDREN = {
     **{f"freya.brief-task.v{v}": "brief" for v in (1, 2, 3)},
@@ -39,6 +40,7 @@ TRANSITIONS = {
 CODES = {"INTERRUPTED_NO_AUTOMATIC_RESUME", "CHILD_ACTION_UNCERTAIN", "COMPLETED_CHILD_CHANGED"}
 CANCEL_PROFILE = {**PROFILE, "cancellation": "BETWEEN_STEP_ADMISSIONS"}
 CONTINUATION_PROFILE = {**CANCEL_PROFILE, "min_steps":1, "continuation":"VERIFY_PREFIX_NO_RETRY", "max_prefix_verifications":2}
+REPLACEMENT_PROFILE = {**CONTINUATION_PROFILE, "continuation":"VERIFY_PREFIX_REPLACE_ONE_LOCAL", "max_replacements":1}
 REPEATED_PROFILE = {**CONTINUATION_PROFILE, "continuation":"VERIFY_BOUNDED_LINEAGE_NO_RETRY", "max_source_sequences":4}
 CANCEL_TRANSITIONS = {k: set(v) for k, v in TRANSITIONS.items()}
 for _state in ("PREPARED", "STARTED", "STEP_SUCCEEDED"):
@@ -94,9 +96,10 @@ class SequenceService:
         self.context = runner.brief.context
         self.continuation = Continuation(self)
         self.repeated = RepeatedContinuation(self)
+        self.replacement = ChildReplacement(self)
 
     def _continuation(self, plan):
-        return self.repeated if plan["schema"] == REPEATED_SCHEMA else self.continuation
+        return self.replacement if plan["schema"] == REPLACEMENT_SCHEMA else self.repeated if plan["schema"] == REPEATED_SCHEMA else self.continuation
 
     def _binding(self, backend, plan, digest):
         schema = plan["schema"]
@@ -206,14 +209,15 @@ class SequenceService:
         modeled = plan.get("schema") in (MODEL_SCHEMA, CANCELLABLE_MODEL_SCHEMA)
         cancellable = plan.get("schema") in CANCELLABLE_SCHEMAS
         continued = plan.get("schema") in CONTINUED_SCHEMAS
-        profile = REPEATED_PROFILE if plan.get("schema") == REPEATED_SCHEMA else CONTINUATION_PROFILE if continued else CANCEL_PROFILE if cancellable else PROFILE
-        if (set(plan) != {"schema", "task_id", "vault_root", "project", "goal", "children", "profile"} | ({"proposal"} if modeled else set()) | ({"continuation"} if continued else set()) or
+        replaced = plan.get("schema") == REPLACEMENT_SCHEMA
+        profile = REPLACEMENT_PROFILE if replaced else REPEATED_PROFILE if plan.get("schema") == REPEATED_SCHEMA else CONTINUATION_PROFILE if continued else CANCEL_PROFILE if cancellable else PROFILE
+        if (set(plan) != {"schema", "task_id", "vault_root", "project", "goal", "children", "profile"} | ({"proposal"} if modeled else set()) | ({"continuation"} if continued else set()) | ({"replacement"} if replaced else set()) or
                 plan["schema"] not in (SCHEMA, MODEL_SCHEMA, *CANCELLABLE_SCHEMAS) or plan["task_id"] != task_id or
                 plan["vault_root"] != str(self.context.root) or encoded(plan["profile"]) != encoded(profile) or
                 not _text(plan["project"], 80) or not _text(plan["goal"], 2000) or plan["goal"] != plan["goal"].strip()):
             raise TaskError("INVALID_SEQUENCE_PLAN")
         children = plan["children"]
-        if not isinstance(children, list) or not (1 if continued else 2) <= len(children) <= 3:
+        if not isinstance(children, list) or not (1 if continued or replaced else 2) <= len(children) <= 3:
             raise TaskError("INVALID_SEQUENCE_STEPS")
         for child in children:
             if (not isinstance(child, dict) or set(child) != {"task_id", "plan_hash", "schema", "project"} or
@@ -225,13 +229,13 @@ class SequenceService:
             raise TaskError("DUPLICATE_SEQUENCE_CHILD")
         if modeled:
             sequence_ordering.validate(plan["proposal"], plan["project"], plan["goal"], children)
-        if continued:
+        if continued or replaced:
             self._continuation(plan).validate(plan)
         return plan, digest
 
     @contextmanager
     def _execution_members(self, plan):
-        if plan["schema"] in CONTINUED_SCHEMAS:
+        if plan["schema"] in (*CONTINUED_SCHEMAS, REPLACEMENT_SCHEMA):
             with self._continuation(plan).members(plan) as (members, _):
                 yield members
         else:
@@ -239,7 +243,8 @@ class SequenceService:
                 yield members
 
     def _replay_members(self, plan):
-        prefix = [p["child"] for p in plan["continuation"]["prefix"]] if plan["schema"] in CONTINUED_SCHEMAS else []
+        receipt = plan.get("replacement") if plan["schema"] == REPLACEMENT_SCHEMA else plan.get("continuation")
+        prefix = [p["child"] for p in receipt["prefix"]] if receipt is not None else []
         return self._members(prefix + plan["children"])
 
     def _cancel_request(self, handle, task_id, digest):
@@ -287,12 +292,16 @@ class SequenceService:
         with self.workspace.task(task_id) as handle:
             plan, digest, events = self._load(handle, task_id)
             cancellation = None
-            if plan["schema"] in CANCELLABLE_SCHEMAS:
-                with self.workspace.task(task_id, control=True) as control:
+            with self.workspace.task(task_id, control=True) as control:
+                if plan["schema"] in CANCELLABLE_SCHEMAS:
                     cancellation = self._cancel_request(control, task_id, digest)
+                raw, _ = control.read("cancel.json", 4096)
+                snapshot = {"task_id": task_id, "plan_hash": digest, "journal_hash": sha256(encoded(events)),
+                            "cancel_sha256": sha256(raw) if raw is not None else None}
+                successor = self.replacement.claim(control, snapshot, plan["project"])
             return self._result(task_id, digest, events, plan=plan, events=events,
                                 journal_hash=sha256(encoded(events)),
-                                cancellation_requested=cancellation,
+                                cancellation_requested=cancellation, replacement_successor=successor,
                                 child_freshness="NOT_CHECKED",
                                 recovery="Inspect children individually; parent recovery cannot remove outputs or resume work.")
 
@@ -315,6 +324,8 @@ class SequenceService:
                 next_step = "HISTORICAL_SUCCESS_NOT_REVERIFIED"
             elif state in {"STARTED", "STEP_STARTED", "STEP_SUCCEEDED"}:
                 next_step = "INTERRUPTED_PARENT_NEEDS_RECORDING"
+            elif plan["schema"] == REPLACEMENT_SCHEMA and state in {"FAILED", "RECOVERY_REQUIRED", "CANCELLED"}:
+                next_step = "REPLACEMENT_REVIEW_REQUIRED"
             elif state == "CANCELLED" or (state == "RECOVERY_REQUIRED" and
                     events[-1]["detail"].get("code") == "INTERRUPTED_NO_AUTOMATIC_RESUME"):
                 next_step = ("CHILD_RECOVERY_REVIEW_REQUIRED" if not certain else
@@ -383,7 +394,7 @@ class SequenceService:
             plan, digest, events = self._load(handle, task_id)
             if events[-1]["state"] != "SUCCEEDED":
                 raise TaskError("SEQUENCE_NOT_SUCCEEDED")
-            if plan["schema"] in CONTINUED_SCHEMAS:
+            if plan["schema"] in (*CONTINUED_SCHEMAS, REPLACEMENT_SCHEMA):
                 return self._result(task_id, digest, events, verification=self._continuation(plan).verify(plan),
                                     effect="Read-only prefix and suffix verification; all journals unchanged.")
             checks = []

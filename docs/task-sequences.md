@@ -153,3 +153,11 @@ OpenCode review attempts returned `provider.quota` (HTTP 429). Local diff review
 and directly verified Git push are the fallback. Production remains PLAN_ONLY;
 no deployment, daemon activation, canonical write or recovery-history change
 belongs to this batch. Milestone-3 cancellation/resume remains ahead.
+
+
+For original stopped sequences with an admitted failed or confirmed recovered
+local brief/JSON child, [inspected child replacement](child-replacement.md) can
+prepare one fresh child while retaining the verified prefix, untouched suffix
+and historical failure evidence. This uses a new v7 plan and one durable successor
+claim; legacy plans are not rewritten. Service replacement and continuation of
+v7 parents remain outside this initial policy.

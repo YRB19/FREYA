@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Inspected local sequence child replacement — 3 December 2026
+
+[Child replacement](docs/child-replacement.md) prepares one fresh brief or JSON
+check after an original sequence stops at an admitted failed or recovered child.
+It preserves the goal, verified completed prefix, untouched suffix and historical
+failure evidence. One durable successor claim prevents competing replacements;
+the new inspected plan retains cancellation and fail-stop. **1479 tests and
+eight standalone suites pass**, including 77 new cases and a fresh-process
+failure → fixture fix → replacement trial. Production remains PLAN_ONLY without
+activation. Multi-hop replacement and automatic restart execution remain open.
+
 ## Explicit bounded service retries — 3 December 2026
 
 [GitHub retries](docs/service-retries.md) now prepare new inspected tasks from
