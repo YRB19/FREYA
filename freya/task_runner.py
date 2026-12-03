@@ -5,6 +5,7 @@ from .terminal_tasks import JsonCheckService, SCHEMA, SELECTED_SCHEMA, SERVICE_S
 from .task_selection import prepare_goal
 from .service_tasks import GitHubCheckService, SCHEMA as SERVICE_SCHEMA, SELECTED_SCHEMA as SELECTED_SERVICE_SCHEMA
 from .task_sequences import SequenceService, SCHEMA as SEQUENCE_SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMAS
+from .service_retries import SCHEMA as RETRY_SCHEMA
 
 
 class TaskRunner:
@@ -25,6 +26,9 @@ class TaskRunner:
 
     def prepare_github(self, project, repository, run_id, attempt, head_sha):
         return self.github.prepare(project, repository, run_id, attempt, head_sha)
+
+    def prepare_retry(self, source_id, expected_plan, expected_journal):
+        return self.github.retries.prepare(source_id, expected_plan, expected_journal)
 
     def prepare_sequence(self, project, goal, steps, **kwargs):
         return self.sequence.prepare(project, goal, steps, **kwargs)
@@ -53,7 +57,7 @@ class TaskRunner:
             return self.brief
         if schema in {SCHEMA, SELECTED_SCHEMA, SERVICE_SELECTED_SCHEMA}:
             return self.check
-        if schema in {SERVICE_SCHEMA, SELECTED_SERVICE_SCHEMA}:
+        if schema in {SERVICE_SCHEMA, SELECTED_SERVICE_SCHEMA, RETRY_SCHEMA}:
             return self.github
         if schema in {SEQUENCE_SCHEMA, MODEL_SCHEMA, *CANCELLABLE_SCHEMAS}:
             return self.sequence

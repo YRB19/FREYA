@@ -22,7 +22,7 @@ CONTINUED_SCHEMAS = (CONTINUATION_SCHEMA, REPEATED_SCHEMA)
 CHILDREN = {
     **{f"freya.brief-task.v{v}": "brief" for v in (1, 2, 3)},
     **{f"freya.json-check-task.v{v}": "check" for v in (1, 2, 3)},
-    **{f"freya.github-check-task.v{v}": "github" for v in (1, 2)},
+    **{f"freya.github-check-task.v{v}": "github" for v in (1, 2, 3)},
 }
 PROFILE = {"min_steps": 2, "max_steps": 3, "max_child_runs": 3,
            "max_new_artifacts": 3, "max_artifact_bytes": 192000,

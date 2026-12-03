@@ -9,6 +9,7 @@ from .review import _redact
 from .task_tools import TaskError, MAX_ARTIFACT_BYTES, MAX_PLAN_BYTES, decode, encoded, sha256
 from .tasks import _events, _record
 from .task_selection import validate_selection
+from .service_retries import GitHubRetries, SCHEMA as RETRY_SCHEMA
 
 
 SCHEMA = "freya.github-check-task.v1"
@@ -77,6 +78,7 @@ def _integrity(handle, events, plan, digest):
 class GitHubCheckService:
     def __init__(self, context, workspace):
         self.context, self.workspace = context, workspace
+        self.retries = GitHubRetries(self)
 
     def prepare(self, project, repository, run_id, attempt, head_sha, *, selection=None):
         scope = github_check.request(repository, run_id, attempt, head_sha)
@@ -117,8 +119,9 @@ class GitHubCheckService:
         if not isinstance(plan.get("schema"), str):
             raise TaskError("UNSUPPORTED_TASK_PLAN")
         selected = plan["schema"] == SELECTED_SCHEMA
-        fields = {"schema", "task_id", "vault_root", "catalog", "request", "profile", "tools", "artifact", "expectation", "scope_authority"} | ({"selection"} if selected else set())
-        if (set(plan) != fields or plan["schema"] not in {SCHEMA, SELECTED_SCHEMA} or plan["task_id"] != task_id or
+        retried = plan["schema"] == RETRY_SCHEMA
+        fields = {"schema", "task_id", "vault_root", "catalog", "request", "profile", "tools", "artifact", "expectation", "scope_authority"} | ({"selection"} if selected else set()) | ({"retry"} if retried else set())
+        if (set(plan) != fields or plan["schema"] not in {SCHEMA, SELECTED_SCHEMA, RETRY_SCHEMA} or plan["task_id"] != task_id or
                 plan["tools"] != TOOLS or plan["profile"] != github_check.PROFILE or
                 plan["artifact"] != {"filename": ARTIFACT, "max_bytes": MAX_ARTIFACT_BYTES} or
                 plan["expectation"] != "success" or plan["scope_authority"] != "OPERATOR_SUPPLIED_REMOTE_SCOPE"):
@@ -135,6 +138,8 @@ class GitHubCheckService:
             snapshot = {"project": catalog["project"], "catalog": catalog, "request": plan["request"], "profile": plan["profile"]}
             validate_selection(plan["selection"], tool="github-check", snapshot=sha256(encoded(snapshot)),
                                binding={"project": catalog["project"], "github": plan["request"]}, schema="freya.task-selection.v2")
+        if retried:
+            self.retries.validate(plan)
         return plan, digest, _events(handle, digest, TRANSITIONS)
 
     def _current(self, plan):
@@ -149,7 +154,11 @@ class GitHubCheckService:
     def inspect(self, task_id):
         with self.workspace.task(task_id) as handle:
             plan, digest, events = self._load(handle, task_id)
-            return self._result(task_id, digest, events, plan=plan, events=events, remote_freshness="NOT_CHECKED")
+            journal_hash = sha256(encoded(events))
+            with self.workspace.task(task_id, control=True) as control:
+                successor = self.retries.claim(control, {'task_id': task_id, 'plan_hash': digest, 'journal_hash': journal_hash})
+            return self._result(task_id, digest, events, plan=plan, events=events, remote_freshness="NOT_CHECKED",
+                                journal_hash=journal_hash, retry_successor=successor)
 
     def run(self, task_id, expected_plan):
         if expected_plan is None:
@@ -176,6 +185,13 @@ class GitHubCheckService:
             return self._result(task_id, digest, events)
         if state != "PREPARED":
             raise TaskError("TASK_TERMINAL_PREPARE_NEW_TASK")
+        if plan["schema"] == RETRY_SCHEMA:
+            with self.retries.guard(plan, digest):
+                return self._execute_locked(handle, plan, digest, events)
+        return self._execute_locked(handle, plan, digest, events)
+
+    def _execute_locked(self, handle, plan, digest, events):
+        task_id = plan["task_id"]
         started, write_attempted = time.monotonic(), False
         _record_service(handle, events, digest, "STARTED")
         try:
@@ -209,6 +225,13 @@ class GitHubCheckService:
 
     def _verify_locked(self, handle, task_id):
         plan, digest, events = self._load(handle, task_id)
+        if plan["schema"] == RETRY_SCHEMA:
+            with self.retries.guard(plan, digest):
+                return self._verify_plan(handle, plan, digest, events)
+        return self._verify_plan(handle, plan, digest, events)
+
+    def _verify_plan(self, handle, plan, digest, events):
+        task_id = plan["task_id"]
         report, integrity = _integrity(handle, events, plan, digest)
         self._current(plan)
         current = github_check.GitHubAttemptClient(max_requests=1).fetch(plan["request"])

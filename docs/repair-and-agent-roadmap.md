@@ -89,6 +89,28 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Explicit bounded GitHub check retries (milestone-3 slice) — 3 December
+
+[Service retries](service-retries.md) add offline v3 previews for eligible
+transient GitHub check failures or confirmed owned-output recovery. Exact source
+plan/journal snapshots, original catalog/request/profile/tools and selected goal
+bind each new inspected task. Create-only successor claims prevent sibling
+attempts and cap the supported chain at two retries. All ancestor/control leases
+remain held through fresh reads and result journaling. Interrupted preparation
+leaves either an inert orphan or a discoverable existing successor. Completed
+replay remains local; explicit verify checks lineage and fresh remote metadata.
+
+**1402 pytest tests and eight standalone suites pass**, including 63 new cases,
+four fresh installed CLI flows, budgets and isolated release preparation. The
+installed service trial performs two offline fresh-process retry previews after
+synthetic HTTP 429/503 failures, then completes and verifies the final check.
+It proves process-level source leases, idempotent preparation, no-network replay
+and unchanged ancestor plans/journals/claims, source files and database. OpenCode
+returned quota HTTP 429; local review and verified Git fallback apply. Production
+was not activated; no canonical write or recovery-history rewrite occurred.
+This is a read-only service retry policy. General child replacement, other tool
+retry policies and automatic restart execution remain open milestone-3 work.
+
 ### Durable presentation preferences (milestone-3 slice) — 3 December
 
 [Preferences](durable-preferences.md) persist two typed presentation settings in a

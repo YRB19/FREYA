@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Explicit bounded service retries — 3 December 2026
+
+[GitHub retries](docs/service-retries.md) now prepare new inspected tasks from
+eligible transient failures or confirmed recovery. Exact scope and source history
+are pinned; one durable successor per source bounds the chain to two retries.
+No automatic loop runs. **1402 tests and eight standalone suites pass**, including
+63 new cases and an installed two-hop synthetic service trial. Production stays
+PLAN_ONLY without activation. General child replacement and automatic restart
+execution remain open.
+
 ## Durable presentation preferences — 3 December 2026
 
 [Preferences](docs/durable-preferences.md) now persist response detail and suggestion

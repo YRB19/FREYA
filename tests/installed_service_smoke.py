@@ -6,12 +6,15 @@ import io
 import json
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
+import urllib.error
 from unittest.mock import patch
 
 from freya import github_check, task_cli
 from freya.projects import ProjectService
 from freya.state_store import FreyaStateStore
+from freya.task_runner import TaskRunner
 
 
 def validate(base):
@@ -28,6 +31,7 @@ def validate(base):
     scope = {"repository": "owner/repo", "run_id": 123, "attempt": 1, "head_sha": "a" * 40}
     calls, results, sequences = [], [], []
     conclusion = ["success"]
+    failures = []
 
     class Response(io.BytesIO):
         status = 200
@@ -40,6 +44,8 @@ def validate(base):
         assert req.full_url == github_check.endpoint(scope) and req.get_method() == "GET" and req.data is None
         assert not any(k.lower() in {"authorization", "cookie", "proxy-authorization"} for k, v in req.header_items())
         calls.append(req.full_url)
+        if failures:
+            raise urllib.error.HTTPError(req.full_url, failures.pop(0), 'synthetic failure', {}, io.BytesIO())
         return Response(json.dumps({"id": 123, "run_attempt": 1, "head_sha": scope["head_sha"], "workflow_id": 456,
             "repository": {"full_name": "owner/repo", "private": False}, "status": "completed", "conclusion": conclusion[0]}).encode())
 
@@ -93,9 +99,50 @@ def validate(base):
             requests = len(calls)
             assert invoke("run", task_id, "--expected-plan", digest, expected=code)["replayed"] and len(calls) == requests
             sequences.append({"status": status, "replayed_without_network": True, "steps": 2, "requests": requests-prior})
+        # Preparation/inspection use fresh installed processes with no transport
+        # patch: they must remain offline. Action calls use synthetic HTTPS only.
+        def fresh(*tail):
+            process = subprocess.run([sys.executable, '-I', '-m', 'freya.task_cli', *args, *tail],
+                                     capture_output=True, timeout=15, check=True, cwd='/')
+            return json.loads(process.stdout)
+        conclusion[0] = 'success'
+        source = invoke('prepare-goal', 'Lumen', 'Check the original pinned attempt.', '--allow', 'github-check',
+                        '--repository', 'owner/repo', '--run-id', '123', '--attempt', '1', '--head-sha', scope['head_sha'])
+        failures.append(429)
+        assert invoke('run', source['task_id'], '--expected-plan', source['plan_hash'], expected=2)['status'] == 'FAILED'
+        saved = {}
+        inspector = TaskRunner(db, root, base / 'tasks', create_workspace=False)
+        for attempt in (1, 2):
+            view = fresh('show', source['task_id'])
+            for name in ('plan.json', 'events.jsonl'):
+                saved[(source['task_id'], name)] = (base / 'tasks' / source['task_id'] / name).read_bytes()
+            retry_args = ['prepare-retry', source['task_id'], '--expected-plan', source['plan_hash'], '--expected-journal', view['journal_hash']]
+            with inspector.brief.workspace.task(source['task_id']):
+                busy = subprocess.run([sys.executable, '-I', '-m', 'freya.task_cli', *args, *retry_args],
+                                      capture_output=True, timeout=15, cwd='/')
+                assert busy.returncode == 2 and json.loads(busy.stdout)['error'] == 'TASK_BUSY'
+            requests = len(calls)
+            retry = fresh(*retry_args)
+            assert fresh(*retry_args)['task_id'] == retry['task_id'] and len(calls) == requests
+            assert len(retry['plan']['retry']['sources']) == attempt
+            assert retry['plan']['retry']['goal'] == 'Check the original pinned attempt.'
+            assert fresh('show', source['task_id'])['retry_successor']['task_id'] == retry['task_id']
+            saved[(source['task_id'], 'retry.json')] = (base / 'tasks' / source['task_id'] / 'retry.json').read_bytes()
+            if attempt == 1:
+                failures.append(503)
+            result = invoke('run', retry['task_id'], '--expected-plan', retry['plan_hash'], expected=2 if attempt == 1 else 0)
+            assert result['status'] == ('FAILED' if attempt == 1 else 'SUCCEEDED')
+            source = retry
+        assert invoke('verify', source['task_id'])['verification']['independent_fetch'] == 'MATCH'
+        requests = len(calls)
+        assert invoke('run', source['task_id'], '--expected-plan', source['plan_hash'])['replayed'] and len(calls) == requests
+        assert all((base / 'tasks' / task_id / name).read_bytes() == data for (task_id, name), data in saved.items())
     assert hashlib.sha256(db.read_bytes()).hexdigest() == fingerprint and list(root.iterdir()) == []
     return {"schema": "freya.installed-service-sequence-validation.v1", "python": sys.version, "results": results, "sequences": sequences,
             "synthetic_http_requests": len(calls), "external_requests": 0, "remote_writes": 0,
+            "explicit_retries": "PASS_TWO_RETRIES_SINGLE_SUCCESSORS", "fresh_process_offline_previews": True,
+            "cross_process_source_lease_enforced": True,
+            "retry_ancestor_records_unchanged": True, "original_retry_goal_preserved": True,
             "database_and_sources_unchanged": True, "canonical_operations": 0, "production_operations": 0}
 
 

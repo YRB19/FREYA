@@ -77,6 +77,10 @@ def main(argv=None):
     continuation.add_argument("--expected-plan", required=True)
     continuation.add_argument("--expected-journal", required=True, help="Journal hash from source sequence inspection")
     continuation.add_argument("--repeatable", action="store_true", help="Bind up to four stopped source sequences in a new continuation")
+    retry = commands.add_parser("prepare-retry", help="Offline preview of one bounded eligible GitHub check retry")
+    retry.add_argument("task_id")
+    retry.add_argument("--expected-plan", required=True)
+    retry.add_argument("--expected-journal", required=True, help="Journal hash from source service inspection")
     for command in ("show", "verify", "run", "recover", "cancel", "reconcile"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
@@ -85,7 +89,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         service = TaskRunner(args.db_path, args.vault_root, args.task_dir,
-                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github", "prepare-sequence", "prepare-continuation"})
+                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github", "prepare-sequence", "prepare-continuation", "prepare-retry"})
         if args.command == "prepare":
             result = service.prepare(args.project, args.goal, args.query, limit=args.limit,
                                      client_factory=(lambda: _client(args.config)) if args.ask else None)
@@ -99,6 +103,8 @@ def main(argv=None):
                 client_factory=(lambda: _client(args.config)) if args.ask else None, cancellable=args.cancellable)
         elif args.command == "prepare-continuation":
             result = service.prepare_continuation(args.task_id, args.expected_plan, args.expected_journal, repeatable=args.repeatable)
+        elif args.command == "prepare-retry":
+            result = service.prepare_retry(args.task_id, args.expected_plan, args.expected_journal)
         elif args.command == "prepare-goal":
             github_scope = {"repository": args.repository, "run_id": args.run_id, "attempt": args.attempt, "head_sha": args.head_sha}
             result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,
@@ -118,7 +124,7 @@ def main(argv=None):
         else:
             result = service.recover(args.task_id, args.expected_plan)
         print(json.dumps(_redact(result), indent=2))
-        if args.command in {"prepare-goal", "prepare-sequence"} and result["status"] != "PREPARED":
+        if args.command in {"prepare-goal", "prepare-sequence", "prepare-retry"} and result["status"] != "PREPARED":
             return 2
         if args.command in {"run", "verify"} and result["status"] != "SUCCEEDED":
             return 2

@@ -4,6 +4,11 @@ The [scoped goal selector](service-selection.md) now includes this fixed service
 check using a new selected-plan version. The standalone version-1 contract and
 its original implementation plan below remain supported.
 
+An explicit [bounded retry workflow](service-retries.md) is available for eligible
+transient failures or confirmed recovery. It prepares a new inspected v3 task,
+preserves original scope and source history, and allows one successor per source
+with at most two retries. Existing `run` and transport calls never self-retry.
+
 Implementation plan recorded before code, 2 December 2026.
 
 Add one explicit service task: inspect a specified public GitHub Actions run
