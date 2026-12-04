@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Bounded restart coordination — 5 December 2026
+
+[Restart coordination](docs/restart-coordination.md) saves exact continuation
+previews for up to three explicitly selected stopped v7–v11 chains. Running its
+inspected hash publishes previews with durable ordered receipts and safe recovery
+from interrupted publication. Child work still uses each successor's inspected
+hash. Source/preview changes fail-stop, cancellation stops later admissions, and
+completed replay stays local. **1974 tests and eight standalone suites pass**,
+including 106 new cases and an installed interrupted-publication trial. Production
+remains PLAN_ONLY without activation.
+
 ## Safe continuation after continued replacement — 5 December 2026
 
 [Post-replacement continuation](docs/post-replacement-continuation.md) adds explicit

@@ -89,6 +89,40 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Bounded restart preview coordination (milestone-3 slice) — 5 December
+
+[Restart coordination](restart-coordination.md) adds `prepare-restart` with one to
+three explicit v7–v11 source plan/journal bindings. A separate restart-task v1
+stores the exact ordered continuation previews. Running the inspected batch hash
+publishes continuations only, rechecking each complete preview under its existing
+historical/current child and ancestor/control leases. Both failed attempts,
+original intent and all replacement/continuation caps remain bound. Newly
+completed admitted work cannot silently change the inspected preview. Concurrent
+batches adopt only an exactly matching immutable successor.
+
+Exact durable admission/publication receipts allow interrupted preview publication
+to resume after journal/claim crash boundaries without child actions. Failures
+stop later admissions and preserve already published previews; cooperative
+cancellation works through the control lease while the batch journal is held.
+Completed replay is local and ancestor-independent. Explicit verification checks
+publication/history/fresh prefix, reports successor states separately and keeps
+child results NOT_VERIFIED. Child execution still requires each successor's
+inspected hash. Original/v5/v6 coordination and automatic child restart remain open.
+
+**1974 pytest tests pass**, including 106 new regressions covering all schema
+routes, order/bounds, changed source and
+preview data, caps, leases, claim races, journal/publication crashes, cancellation,
+partial failure, closed forged journals/plans, byte limits and bounded fresh GETs.
+The installed trial interrupts after successor-claim durability, resumes through a
+fresh CLI process, reuses that successor and proves no child action before
+separate explicit execution. Historical plans/journals/reports and source/database
+fingerprints remain intact. Eight standalone suites, four installed CLI flows,
+constrained fresh installation/dependency checks, budgets and isolated release
+preparation pass. OpenCode returned quota HTTP 429; local review and verified Git
+fallback apply. No production activation, canonical operation or production
+recovery-history rewrite occurred.
+
+
 ### Safe continuation after continued replacement (milestone-3 slice) — 5 December
 
 [Post-replacement continuation](post-replacement-continuation.md) adds explicit

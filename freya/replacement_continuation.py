@@ -188,17 +188,23 @@ class ReplacementContinuation(RepeatedContinuation):
                 self._match(existing[0], anchor, actual, remaining)
             yield anchor, actual, remaining, checks, latest[3], latest[4], existing
 
-    def prepare(self, source_id, expected_plan, expected_journal):
+    def _preview(self, anchor, receipt, members):
+        return {'schema':self.schema, 'vault_root':anchor['vault_root'], 'project':anchor['project'],
+                'goal':anchor['goal'], 'children':[m[2] for m in members],
+                'profile':dict(self._profile()), 'continuation':receipt}
+
+    def prepare(self, source_id, expected_plan, expected_journal, *, expected_preview=None):
         from .task_sequences import _record_sequence
         with self._capture(source_id, expected_plan, expected_journal) as (anchor, receipt, members, checks, control, claim, existing):
+            preview = self._preview(anchor, receipt, members)
+            if expected_preview is not None and encoded(preview) != encoded(expected_preview):
+                raise TaskError('RESTART_PREVIEW_CHANGED')
             if existing is not None:
                 plan, digest, events = existing
                 return self.sequence._result(plan['task_id'], digest, events, plan=plan, replayed=True,
                     effect='Existing continuation successor only; no new actions.')
             task_id = 'task-' + uuid.uuid4().hex
-            plan = {'schema':self.schema, 'task_id':task_id, 'vault_root':anchor['vault_root'], 'project':anchor['project'],
-                    'goal':anchor['goal'], 'children':[m[2] for m in members],
-                    'profile':dict(self._profile()), 'continuation':receipt}
+            plan = {'task_id':task_id, **preview}
             self.validate(plan)
             digest = sha256(encoded(plan))
             raw = encoded({'plan':plan, 'plan_hash':digest})

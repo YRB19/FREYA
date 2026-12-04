@@ -6,6 +6,7 @@ from .task_selection import prepare_goal
 from .service_tasks import GitHubCheckService, SCHEMA as SERVICE_SCHEMA, SELECTED_SCHEMA as SELECTED_SERVICE_SCHEMA
 from .task_sequences import SequenceService, SCHEMA as SEQUENCE_SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMAS
 from .service_retries import SCHEMA as RETRY_SCHEMA
+from .restart_coordination import RestartCoordinator, SCHEMA as RESTART_SCHEMA
 
 
 class TaskRunner:
@@ -14,6 +15,7 @@ class TaskRunner:
         self.check = JsonCheckService(self.brief.context, self.brief.workspace)
         self.github = GitHubCheckService(self.brief.context, self.brief.workspace)
         self.sequence = SequenceService(self)
+        self.restart = RestartCoordinator(self)
 
     def prepare(self, *args, **kwargs):
         return self.brief.prepare(*args, **kwargs)
@@ -45,11 +47,15 @@ class TaskRunner:
         service = self.sequence.continued_replacement if continued else self.sequence.repeated_replacement if repeatable else self.sequence.replacement
         return service.prepare(source_id, expected_plan, expected_journal, candidate)
 
-    def reconcile(self, task_id):
-        return self.sequence.reconcile(task_id)
+    def prepare_restart(self, sources):
+        return self.restart.prepare(sources)
 
-    def _backend(self, task_id):
-        with self.brief.workspace.task(task_id) as handle:
+    def reconcile(self, task_id):
+        backend = self._backend(task_id)
+        return (self.restart if backend is self.restart else self.sequence).reconcile(task_id)
+
+    def _backend(self, task_id, *, control=False):
+        with self.brief.workspace.task(task_id,control=control) as handle:
             raw, _ = handle.read("plan.json", MAX_PLAN_BYTES)
             record = decode(raw) if raw is not None else None
             if not isinstance(record, dict) or not isinstance(record.get("plan"), dict):
@@ -65,6 +71,8 @@ class TaskRunner:
             return self.check
         if schema in {SERVICE_SCHEMA, SELECTED_SERVICE_SCHEMA, RETRY_SCHEMA}:
             return self.github
+        if schema == RESTART_SCHEMA:
+            return self.restart
         if schema in {SEQUENCE_SCHEMA, MODEL_SCHEMA, *CANCELLABLE_SCHEMAS}:
             return self.sequence
         raise TaskError("UNSUPPORTED_TASK_PLAN")
@@ -82,4 +90,5 @@ class TaskRunner:
         return self._backend(task_id).recover(task_id, expected_plan)
 
     def cancel(self, task_id, expected_plan):
-        return self.sequence.cancel(task_id, expected_plan)
+        backend = self._backend(task_id,control=True)
+        return (self.restart if backend is self.restart else self.sequence).cancel(task_id, expected_plan)

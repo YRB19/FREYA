@@ -92,6 +92,8 @@ def main(argv=None):
     replacement.add_argument("--expected-plan", required=True)
     replacement.add_argument("--expected-journal", required=True)
     replacement.add_argument("--replacement", nargs=2, required=True, metavar=("TASK_ID", "PLAN_HASH"))
+    restart = commands.add_parser("prepare-restart", help="Preview up to three explicit stopped chains; run publishes continuations only")
+    restart.add_argument("--source", nargs=3, action="append", required=True, metavar=("TASK_ID", "PLAN_HASH", "JOURNAL_HASH"))
     for command in ("show", "verify", "run", "recover", "cancel", "reconcile"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
@@ -100,7 +102,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         service = TaskRunner(args.db_path, args.vault_root, args.task_dir,
-                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github", "prepare-sequence", "prepare-continuation", "prepare-retry", "prepare-replacement"})
+                             create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github", "prepare-sequence", "prepare-continuation", "prepare-retry", "prepare-replacement", "prepare-restart"})
         if args.command == "prepare":
             result = service.prepare(args.project, args.goal, args.query, limit=args.limit,
                                      client_factory=(lambda: _client(args.config)) if args.ask else None)
@@ -117,6 +119,8 @@ def main(argv=None):
         elif args.command == "prepare-replacement":
             result = service.prepare_replacement(args.task_id, args.expected_plan, args.expected_journal,
                 dict(zip(("task_id", "plan_hash"), args.replacement)), repeatable=args.repeatable, continued=args.continued)
+        elif args.command == "prepare-restart":
+            result = service.prepare_restart([dict(zip(("task_id","plan_hash","journal_hash"),source)) for source in args.source])
         elif args.command == "prepare-retry":
             result = service.prepare_retry(args.task_id, args.expected_plan, args.expected_journal)
         elif args.command == "prepare-goal":
@@ -138,7 +142,7 @@ def main(argv=None):
         else:
             result = service.recover(args.task_id, args.expected_plan)
         print(json.dumps(_redact(result), indent=2))
-        if args.command in {"prepare-goal", "prepare-sequence", "prepare-retry", "prepare-replacement", "prepare-continuation"} and result["status"] != "PREPARED":
+        if args.command in {"prepare-goal", "prepare-sequence", "prepare-retry", "prepare-replacement", "prepare-continuation", "prepare-restart"} and result["status"] != "PREPARED":
             return 2
         if args.command in {"run", "verify"} and result["status"] != "SUCCEEDED":
             return 2

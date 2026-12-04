@@ -307,6 +307,59 @@ def validate(base):
     assert stopped_history == [history(t) for t in (result, first_v11)]
     assert claims == [p.read_bytes() for p in claim_paths]
     assert hash_file(continued_file) == fixed_continued_hash
+    # A restart publishes a preview only; an interrupted publication resumes via CLI.
+    restart_file = repository / "restart.json"
+    restart_file.write_text('{"unfinished":}')
+    restart_children = [invoke("prepare-check", "Lumen", "--file", str(p.relative_to(root))) for p in (valid, restart_file)]
+    steps = [v for t in restart_children for v in ("--step", t["task_id"], t["plan_hash"])]
+    restart_root = invoke("prepare-sequence", "Lumen", "Finish the explicitly selected restart work.", *steps)
+    assert invoke("run", restart_root["task_id"], "--expected-plan", restart_root["plan_hash"], expected_code=2)["status"] == "FAILED"
+    restart_file.write_text('{}')
+    restart_hash = hash_file(restart_file)
+    restart_candidate = invoke("prepare-check", "Lumen", "--file", str(restart_file.relative_to(root)))
+    snapshot = invoke("show", restart_root["task_id"])
+    restart_anchor = invoke("prepare-replacement", restart_root["task_id"], "--expected-plan", restart_root["plan_hash"],
+        "--expected-journal", snapshot["journal_hash"], "--replacement", restart_candidate["task_id"], restart_candidate["plan_hash"], "--repeatable")
+    invoke("cancel", restart_anchor["task_id"], "--expected-plan", restart_anchor["plan_hash"])
+    assert invoke("run", restart_anchor["task_id"], "--expected-plan", restart_anchor["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+    snapshot = invoke("show", restart_anchor["task_id"])
+    restart_args = ("prepare-restart", "--source", restart_anchor["task_id"], restart_anchor["plan_hash"], snapshot["journal_hash"])
+    with local.brief.workspace.task(restart_root["task_id"]):
+        assert invoke(*restart_args, expected_code=2)["error"] == "TASK_BUSY"
+    batch = invoke(*restart_args)
+    assert batch["authority"] == "CONTINUATION_PREVIEW_PUBLICATION_ONLY"
+    assert invoke("reconcile", batch["task_id"])["next_step"] == "PREPARED_NOT_STARTED"
+    original_history = [history(t) for t in (restart_root, restart_anchor, *restart_children, restart_candidate)]
+    from freya.task_tools import TaskHandle
+    append_event = TaskHandle.append_event
+    def interrupted(handle, event):
+        if event["plan_hash"] == batch["plan_hash"] and event["state"] == "STEP_PUBLISHED":
+            raise KeyboardInterrupt()
+        return append_event(handle, event)
+    TaskHandle.append_event = interrupted
+    try:
+        try:
+            local.run(batch["task_id"], batch["plan_hash"])
+        except KeyboardInterrupt:
+            pass
+        else:
+            raise AssertionError("fixture must interrupt after durable successor claim")
+    finally:
+        TaskHandle.append_event = append_event
+    claimed = invoke("show", restart_anchor["task_id"])["continuation_successor"]
+    assert invoke("reconcile", batch["task_id"])["next_step"] == "IDEMPOTENT_PUBLICATION_MAY_RESUME"
+    published = invoke("run", batch["task_id"], "--expected-plan", batch["plan_hash"])
+    successor = published["publications"][0]
+    assert successor["task_id"] == claimed["task_id"] and successor["plan_hash"] == claimed["plan_hash"]
+    assert invoke("show", successor["task_id"])["status"] == "PREPARED"
+    assert invoke("show", restart_candidate["task_id"])["status"] == "PREPARED"
+    assert invoke("run", batch["task_id"], "--expected-plan", batch["plan_hash"])["replayed"]
+    assert invoke("verify", batch["task_id"])["verification"][0]["child_results"] == "NOT_VERIFIED"
+    assert original_history == [history(t) for t in (restart_root, restart_anchor, *restart_children, restart_candidate)]
+    assert invoke("run", successor["task_id"], "--expected-plan", successor["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", successor["task_id"])["verification"]) == 2
+    assert invoke("verify", batch["task_id"])["verification"][0]["successor_state"] == "SUCCEEDED"
+    assert hash_file(restart_file) == restart_hash
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
@@ -316,6 +369,7 @@ def validate(base):
             "continuation_claims_and_history_unchanged": True,
             "continued_replacement": "PASS_V9_FAILURE_REMAINING_V10_REPLACEMENT",
             "post_replacement_continuation": "PASS_V10_TO_REPEATED_V11_SHARED_ALLOWANCE_FRESH_PROCESS",
+            "restart_coordination": "PASS_INTERRUPTED_PUBLICATION_SAME_CLAIM_NO_CHILD_ACTIONS_FRESH_CLI_RESUME",
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
