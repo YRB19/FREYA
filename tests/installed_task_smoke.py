@@ -276,12 +276,35 @@ def validate(base):
     assert invoke(*args)["task_id"] == result["task_id"]
     claim_paths = [base / "tasks" / t["task_id"] / name for t, name in
         ((original, "replacement.json"), (anchor, "continuation.json"), (failed_v9, "replacement.json"))]
+    invoke("cancel", result["task_id"], "--expected-plan", result["plan_hash"])
+    assert invoke("run", result["task_id"], "--expected-plan", result["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+    def post_args(task):
+        snapshot = invoke("show", task["task_id"])
+        return ("prepare-continuation", task["task_id"], "--expected-plan", task["plan_hash"],
+                "--expected-journal", snapshot["journal_hash"], "--continued-replacement")
+    assert invoke("reconcile", result["task_id"])["post_replacement_continuation"] == "PREVIEW_AVAILABLE_NOT_VERIFIED"
+    with local.brief.workspace.task(failed_v9["task_id"]):
+        assert invoke(*post_args(result), expected_code=2)["error"] == "TASK_BUSY"
+    first_v11 = invoke(*post_args(result))
+    invoke("cancel", first_v11["task_id"], "--expected-plan", first_v11["plan_hash"])
+    assert invoke("run", first_v11["task_id"], "--expected-plan", first_v11["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+    resumed = invoke(*post_args(first_v11))
+    assert resumed["plan"]["schema"] == "freya.sequence-task.v11"
+    assert len(resumed["plan"]["continuation"]["sources"]) == 2
+    assert len(resumed["plan"]["continuation"]["prior_sources"]) == 1
+    assert invoke(*post_args(first_v11))["task_id"] == resumed["task_id"]
+    claim_paths.extend(base / "tasks" / t["task_id"] / "continuation.json" for t in (result, first_v11))
     claims = [p.read_bytes() for p in claim_paths]
-    assert invoke("run", result["task_id"], "--expected-plan", result["plan_hash"])["status"] == "SUCCEEDED"
-    assert len(invoke("verify", result["task_id"])["verification"]) == 3
-    assert invoke("run", result["task_id"], "--expected-plan", result["plan_hash"])["replayed"]
-    assert invoke(*args, expected_code=2)["status"] == "SUCCEEDED"
+    stopped_history = [history(t) for t in (result, first_v11)]
+    with local.brief.workspace.task(result["task_id"], control=True):
+        assert invoke("run", resumed["task_id"], "--expected-plan", resumed["plan_hash"], expected_code=2)["error"] == "TASK_BUSY"
+    assert invoke("run", resumed["task_id"], "--expected-plan", resumed["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", resumed["task_id"])["verification"]) == 3
+    assert invoke("run", resumed["task_id"], "--expected-plan", resumed["plan_hash"])["replayed"]
+    assert invoke(*post_args(first_v11), expected_code=2)["status"] == "SUCCEEDED"
+    assert invoke(*args, expected_code=2)["status"] == "CANCELLED"
     assert before_history == [history(t) for t in (original, anchor, failed_v9, old, *children[:2])]
+    assert stopped_history == [history(t) for t in (result, first_v11)]
     assert claims == [p.read_bytes() for p in claim_paths]
     assert hash_file(continued_file) == fixed_continued_hash
     assert before == fingerprint() and not (root / "Notion").exists()
@@ -292,6 +315,7 @@ def validate(base):
             "replacement_continuation": "PASS_V8_TO_V9_REPEATED_STOPS_FRESH_PROCESS",
             "continuation_claims_and_history_unchanged": True,
             "continued_replacement": "PASS_V9_FAILURE_REMAINING_V10_REPLACEMENT",
+            "post_replacement_continuation": "PASS_V10_TO_REPEATED_V11_SHARED_ALLOWANCE_FRESH_PROCESS",
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}

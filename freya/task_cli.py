@@ -77,6 +77,7 @@ def main(argv=None):
     continuation.add_argument("--expected-plan", required=True)
     continuation.add_argument("--expected-journal", required=True, help="Journal hash from source sequence inspection")
     continuation_policy = continuation.add_mutually_exclusive_group()
+    continuation_policy.add_argument("--continued-replacement", action="store_true", help="Continue a safely stopped continued replacement within the original four-source allowance")
     continuation_policy.add_argument("--replacement-aware", action="store_true", help="Continue a safely stopped v7/v8/v9 chain with full replacement history")
     continuation_policy.add_argument("--repeatable", action="store_true", help="Bind up to four stopped source sequences in a new continuation")
     retry = commands.add_parser("prepare-retry", help="Offline preview of one bounded eligible GitHub check retry")
@@ -112,7 +113,7 @@ def main(argv=None):
                 [{"task_id": child, "plan_hash": digest} for child, digest in args.step],
                 client_factory=(lambda: _client(args.config)) if args.ask else None, cancellable=args.cancellable)
         elif args.command == "prepare-continuation":
-            result = service.prepare_continuation(args.task_id, args.expected_plan, args.expected_journal, repeatable=args.repeatable, replacement_aware=args.replacement_aware)
+            result = service.prepare_continuation(args.task_id, args.expected_plan, args.expected_journal, repeatable=args.repeatable, replacement_aware=args.replacement_aware, continued_replacement=args.continued_replacement)
         elif args.command == "prepare-replacement":
             result = service.prepare_replacement(args.task_id, args.expected_plan, args.expected_journal,
                 dict(zip(("task_id", "plan_hash"), args.replacement)), repeatable=args.repeatable, continued=args.continued)

@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Safe continuation after continued replacement — 5 December 2026
+
+[Post-replacement continuation](docs/post-replacement-continuation.md) adds explicit
+`prepare-continuation --continued-replacement` for safely stopped v10/v11 chains.
+The v11 plan preserves both failed attempts and runs only the verified untouched
+suffix. Earlier and later safe stops share the original four-source limit;
+neither replacement allowance nor completed work resets. **1868 tests and eight
+standalone suites pass**, including 116 new cases and an installed repeated-v11
+trial. Production stays PLAN_ONLY without activation. Automatic restart execution remains open.
+
 ## Remaining replacement after continuation failure — 4 December 2026
 
 [Continued replacement](docs/continued-replacement.md) adds explicit
@@ -9,8 +19,9 @@ the remaining allowance within the original two-replacement limit. Completed
 work is freshly verified; only the new candidate and untouched suffix execute.
 **1752 tests and eight standalone suites pass**, including 96 new cases and an
 installed v9-failure → v10-completion trial with preserved history and claims.
-A v10 cannot yet be continued or replaced again. Automatic restart execution
-remains open. Production stays PLAN_ONLY without activation.
+A v10 cannot be replaced again. The later
+[post-replacement continuation](docs/post-replacement-continuation.md) policy
+handles eligible safe stops; automatic restart execution remains open. Production stays PLAN_ONLY without activation.
 
 ## Continuation for replacement chains — 4 December 2026
 

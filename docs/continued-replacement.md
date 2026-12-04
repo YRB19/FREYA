@@ -79,7 +79,9 @@ prefix is preserved; only the new candidate and exact untouched suffix can run.
 `--continued` and `--repeatable` are mutually exclusive. Neither the default v7
 policy nor v8 can accept a v9 root. The total allowance remains two replacements,
 including the original one. A chain that used both before continuation is refused.
-No v10 root can currently create another replacement or continuation.
+No v10 root can create another replacement. Safe stops may use the separate
+[post-replacement continuation](post-replacement-continuation.md) policy within
+the original shared four-source allowance.
 
 The receipt retains `replacement_sources` (one original failure record),
 `continuation_sources` (the anchor and up to three safely stopped v9 sources),
@@ -99,9 +101,10 @@ leave an inert orphan; after-claim crashes return the same durable successor.
 No automatic cleanup, recovery, repair or retry runs.
 
 Cancellation and failure stop later admissions. Read-only `reconcile` reports
-REPLACEMENT_REVIEW_REQUIRED for a stopped v10 and advertises no unsupported
-continuation. Completed replay checks local prefix/result integrity without
-ancestors or network. Explicit `verify` requires the complete pinned history and
+REPLACEMENT_REVIEW_REQUIRED for failed/unsafe v10 work. Safe stops now expose
+the separate explicit post-replacement policy through its own local eligibility
+field. Legacy policies grant no continuation authority. Completed replay checks
+local prefix/result integrity without ancestors or network. Explicit `verify` requires the complete pinned history and
 fresh evidence, including bounded service-prefix GETs when present. Preparation
 performs no child action, model call or canonical write. Cooperative exclusive
 ownership of the private task workspace remains required.
@@ -131,3 +134,11 @@ verified Git push are the fallback. Evidence: [validation record](/Users/yoboxo/
 and [installed task trial](/Users/yoboxo/freya_backups/continued_replacement_20261204/installed-task.json).
 No production activation, canonical write or production recovery-history change
 occurred. Safe continuation after v10 and automatic restart execution remain open.
+
+
+## Follow-up — 5 December 2026
+
+[Safe continuation after v10](post-replacement-continuation.md) now has its own
+explicit v11 policy, sharing the earlier four-safe-source allowance. Both
+replacements remain consumed. Reconcile exposes post_replacement_continuation
+separately; no automatic resume or replacement is authorized.

@@ -10,6 +10,26 @@ MAX_SOURCES = 4
 
 
 class ReplacementContinuation(RepeatedContinuation):
+    schema = SCHEMA
+
+    @staticmethod
+    def _anchor_schemas():
+        from .task_sequences import REPLACEMENT_SCHEMAS
+        return REPLACEMENT_SCHEMAS
+
+    def _check_depth(self, anchor, count):
+        if count > MAX_SOURCES:
+            raise TaskError('CONTINUATION_DEPTH_LIMIT')
+
+    @staticmethod
+    def _receipt(anchor, snapshots, prefix):
+        return {'sources':snapshots, 'prefix':prefix}
+
+    @staticmethod
+    def _profile():
+        from .task_sequences import REPLACEMENT_CONTINUATION_PROFILE
+        return REPLACEMENT_CONTINUATION_PROFILE
+
     def claim(self, control, source):
         from .task_sequences import _hash
         raw, _ = control.read('continuation.json', 4096)
@@ -30,18 +50,18 @@ class ReplacementContinuation(RepeatedContinuation):
         return {'schema':'freya.replacement-continuation-claim.v1', 'source':source, 'task_id':task_id, 'plan_hash':digest}
 
     def _load_source(self, stack, task_id, expected_plan, expected_journal, *, failure=False):
-        from .task_sequences import REPLACEMENT_SCHEMAS, _hash
+        from .task_sequences import _hash
         if not _hash(expected_plan) or not _hash(expected_journal):
             raise TaskError('EXPECTED_SOURCE_HASHES_REQUIRED')
         handle = stack.enter_context(self.workspace.task(task_id))
         control = stack.enter_context(self.workspace.task(task_id, control=True))
         plan, digest, events = self.sequence._load(handle, task_id, expected_plan)
         if failure:
-            plan, snapshot, _ = self.sequence.replacement._source(handle, control, task_id, expected_plan, expected_journal, schemas=(SCHEMA,))
+            plan, snapshot, _ = self.sequence.replacement._source(handle, control, task_id, expected_plan, expected_journal, schemas=(self.schema,))
             if self.claim(control, snapshot) is not None:
                 raise TaskError('FAILED_CONTINUATION_HAS_SUCCESSOR')
             return plan, events, snapshot, control, None
-        if plan['schema'] not in (*REPLACEMENT_SCHEMAS, SCHEMA):
+        if plan['schema'] not in (*self._anchor_schemas(), self.schema):
             raise TaskError('REPLACEMENT_CONTINUATION_SOURCE_REQUIRED')
         if sha256(encoded(events)) != expected_journal:
             raise TaskError('SOURCE_JOURNAL_CHANGED')
@@ -73,18 +93,17 @@ class ReplacementContinuation(RepeatedContinuation):
                 raise TaskError('REPLACEMENT_SUCCESSOR_CLAIM_CHANGED')
             yield members, checks
 
-    @staticmethod
-    def _match(plan, anchor, receipt, members):
-        if (plan['schema'] != SCHEMA or plan['project'] != anchor['project'] or plan['goal'] != anchor['goal'] or
+    def _match(self, plan, anchor, receipt, members):
+        if (plan['schema'] != self.schema or plan['project'] != anchor['project'] or plan['goal'] != anchor['goal'] or
                 encoded(plan['continuation']) != encoded(receipt) or encoded(plan['children']) != encoded([m[2] for m in members])):
             raise TaskError('CONTINUATION_SCOPE_OR_LINEAGE_CHANGED')
 
     @contextmanager
     def _capture(self, source_id, expected_plan, expected_journal, *, receipt=None, mode='prepare', failure=False):
-        from .task_sequences import REPLACEMENT_SCHEMAS, CHILDREN
+        from .task_sequences import CHILDREN
         with ExitStack() as stack:
             latest = self._load_source(stack, source_id, expected_plan, expected_journal, failure=failure)
-            previous = latest[0]['continuation']['sources'] if latest[0]['schema'] == SCHEMA else []
+            previous = latest[0]['continuation']['sources'] if latest[0]['schema'] == self.schema else []
             ids = [s['task_id'] for s in previous] + [source_id]
             if len(ids) > MAX_SOURCES + int(failure):
                 raise TaskError('CONTINUATION_DEPTH_LIMIT')
@@ -96,14 +115,16 @@ class ReplacementContinuation(RepeatedContinuation):
             if encoded(snapshots[:-1]) != encoded(previous):
                 raise TaskError('CONTINUATION_ANCESTOR_CHANGED')
             anchor = lineage[0][0]
-            if anchor['schema'] not in REPLACEMENT_SCHEMAS:
+            if anchor['schema'] not in self._anchor_schemas():
                 raise TaskError('REPLACEMENT_ANCHOR_REQUIRED')
+            if not failure:
+                self._check_depth(anchor, len(ids))
             existing = None
             if not failure and mode == 'prepare' and latest[4] is not None:
                 claim = latest[4]
                 handle = stack.enter_context(self.workspace.task(claim['task_id']))
                 plan, digest, events = self.sequence._load(handle, claim['task_id'], claim['plan_hash'])
-                if plan['schema'] != SCHEMA:
+                if plan['schema'] != self.schema:
                     raise TaskError('CONTINUATION_SUCCESSOR_SCHEMA_CHANGED')
                 receipt = plan['continuation']
                 existing = plan, digest, events
@@ -115,7 +136,7 @@ class ReplacementContinuation(RepeatedContinuation):
                 if (not 0 <= start < len(members) or plan['project'] != anchor['project'] or plan['goal'] != anchor['goal'] or
                         encoded(plan['children']) != encoded([m[2] for m in members[start:]])):
                     raise TaskError('CONTINUATION_SUFFIX_BINDING_MISMATCH')
-                if index and (plan['schema'] != SCHEMA or encoded(plan['continuation']['sources']) != encoded(snapshots[:index])):
+                if index and (plan['schema'] != self.schema or encoded(plan['continuation']) != encoded(self._receipt(anchor, snapshots[:index], plan['continuation']['prefix']))):
                     raise TaskError('CONTINUATION_SOURCE_LINK_MISMATCH')
                 if index + 1 < len(lineage):
                     successor = snapshots[index + 1]
@@ -160,7 +181,7 @@ class ReplacementContinuation(RepeatedContinuation):
                 saved = plan['continuation']['prefix']
                 if encoded(saved) != encoded(prefix[:len(saved)]):
                     raise TaskError('CONTINUATION_ANCESTOR_PREFIX_CHANGED')
-            actual = {'sources':snapshots, 'prefix':prefix}
+            actual = self._receipt(anchor, snapshots, prefix)
             if receipt is not None and encoded(actual) != encoded(receipt):
                 raise TaskError('CONTINUATION_SOURCE_OR_PREFIX_CHANGED')
             if existing is not None:
@@ -168,16 +189,16 @@ class ReplacementContinuation(RepeatedContinuation):
             yield anchor, actual, remaining, checks, latest[3], latest[4], existing
 
     def prepare(self, source_id, expected_plan, expected_journal):
-        from .task_sequences import REPLACEMENT_CONTINUATION_PROFILE, _record_sequence
+        from .task_sequences import _record_sequence
         with self._capture(source_id, expected_plan, expected_journal) as (anchor, receipt, members, checks, control, claim, existing):
             if existing is not None:
                 plan, digest, events = existing
                 return self.sequence._result(plan['task_id'], digest, events, plan=plan, replayed=True,
                     effect='Existing continuation successor only; no new actions.')
             task_id = 'task-' + uuid.uuid4().hex
-            plan = {'schema':SCHEMA, 'task_id':task_id, 'vault_root':anchor['vault_root'], 'project':anchor['project'],
+            plan = {'schema':self.schema, 'task_id':task_id, 'vault_root':anchor['vault_root'], 'project':anchor['project'],
                     'goal':anchor['goal'], 'children':[m[2] for m in members],
-                    'profile':dict(REPLACEMENT_CONTINUATION_PROFILE), 'continuation':receipt}
+                    'profile':dict(self._profile()), 'continuation':receipt}
             self.validate(plan)
             digest = sha256(encoded(plan))
             raw = encoded({'plan':plan, 'plan_hash':digest})

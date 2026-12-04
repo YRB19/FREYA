@@ -89,6 +89,34 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Safe continuation after continued replacement (milestone-3 slice) — 5 December
+
+[Post-replacement continuation](post-replacement-continuation.md) adds explicit
+`prepare-continuation --continued-replacement` and v11 for safely stopped v10/v11
+work. Earlier safe stops and new sources share the original four-source limit;
+both replacements stay consumed. The complete v10 failure/continuation lineage,
+owned reports, claims and fresh successful prefix remain pinned. Only the exact
+untouched suffix runs. All unique historical/current child and ancestor/control
+leases remain held, one immutable claim prevents sibling successors, and both
+publication crash windows preserve inert-orphan/same-successor behavior.
+Completed replay stays local and ancestor-independent; explicit verification
+rechecks the full history. Reconcile reports local eligibility separately from
+NOT_CHECKED lineage/freshness and never executes restart work.
+
+**1868 pytest tests pass**, including 116 new regressions covering old/new depth,
+original roots and selection,
+brief/JSON failures and confirmed recovery, exact interrupted admissions, prefix
+growth, changed history/claims, all leases, forged plans, crashes, byte bounds,
+cancellation, fail-stop and no-network replay. The installed fresh-process trial
+cancels v10 after a failed v9, stops a first v11 and completes its successor while
+preserving historical plans/journals/diagnostics/claims and source/database
+fingerprints. Eight standalone suites, four installed flows, constrained fresh
+installation/dependency checks, budgets and isolated release preparation pass.
+OpenCode returned quota HTTP 429; local diff review and verified Git fallback
+apply. No production activation, canonical operation or recovery-history rewrite
+occurred. Automatic restart orchestration remains open.
+
+
 ### Remaining replacement after continuation failure (milestone-3 slice) — 4 December
 
 [Continued replacement](continued-replacement.md) adds explicit

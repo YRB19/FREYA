@@ -228,7 +228,7 @@ def test_cancellation_only_stops_new_admissions(runner,env,monkeypatch,when):
     with monkeypatch.context() as patch:
         patch.setattr(runner.check,'_run_locked',action);assert run(runner,result)['status']=='CANCELLED'
     assert runner.inspect(tasks[2]['task_id'])['status']=='PREPARED'
-    assert runner.reconcile(result['task_id'])['next_step']=='REPLACEMENT_REVIEW_REQUIRED'
+    assert runner.reconcile(result['task_id'])['next_step']=='POST_REPLACEMENT_CONTINUATION_PREVIEW_AVAILABLE'
     assert runner.reconcile(result['task_id'])['replacement_continuation'] is None
     assert stable(runner,[source,old,*ancestors])==before
 
