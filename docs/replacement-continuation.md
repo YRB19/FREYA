@@ -106,8 +106,9 @@ Completed replay checks local successful prefix/new artifacts without requiring
 source/failed-task availability or network. Explicit `verify` rechecks the full
 pinned history and fresh prefix/results, making bounded service reads if needed.
 A changed ancestor may invalidate verification without rewriting historical
-success. Further replacement after v9 failure and automatic restart execution
-remain unsupported.
+success. A separate explicit [continued replacement](continued-replacement.md)
+policy can use one remaining replacement after an eligible admitted v9 failure.
+Automatic restart execution remains unsupported.
 
 ## Validation — 4 December 2026
 

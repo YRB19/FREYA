@@ -89,6 +89,31 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Remaining replacement after continuation failure (milestone-3 slice) — 4 December
+
+[Continued replacement](continued-replacement.md) adds explicit
+`prepare-replacement --continued` and v10 plans for an exact admitted failed local
+child in v9. The original v7/v8 anchor must have used exactly one replacement;
+this consumes the remaining allowance within the original two-replacement total.
+The complete failure/continuation lineage, historical owned reports, immutable
+claims and verified prefix remain pinned. Only a fresh candidate for the same
+intent and the exact untouched suffix run. All unique ancestor/control/member
+leases remain held; one immutable successor claim prevents competing attempts.
+Completed replay stays local and ancestor-independent, while explicit verification
+rechecks the full history and fresh evidence. No existing policy can reset v10.
+
+**1752 pytest tests and eight standalone suites pass**, including 96 new cases,
+343 focused legacy compatibility cases, four fresh installed CLI flows,
+constrained installation/dependency checks, performance budgets and isolated
+release preparation. The installed trial fails v9 after a stopped one-hop v8,
+fixes only a fixture input and completes v10 while preserving historical
+plans/journals/diagnostics/claims and source/database fingerprints. It also proves
+cross-process ancestor lease refusal and idempotent current-state preparation.
+OpenCode returned quota HTTP 429; local diff review and verified Git fallback
+apply. No production activation, canonical write or recovery-history rewrite
+occurred. Safe continuation after v10 and automatic restart execution remain open.
+
+
 ### Inspected continuation for replacement chains (milestone-3 slice) — 4 December
 
 [Replacement-aware continuation](replacement-continuation.md) adds explicit v9

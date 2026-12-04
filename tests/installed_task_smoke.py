@@ -245,6 +245,45 @@ def validate(base):
     assert claims == [p.read_bytes() for p in claim_paths]
     assert histories == [history(t) for t in (ancestor, first, old, *children[:2])]
     assert hash_file(multi) == multi_hash
+    # One prior replacement, a failed v9 and one remaining v10 replacement.
+    continued_file = repository / "continued.json"
+    continued_file.write_text('{"unfinished":}')
+    children = [invoke("prepare-check", "Lumen", "--file", str(p.relative_to(root)))
+                for p in (valid, continued_file, valid)]
+    steps = [v for t in children for v in ("--step", t["task_id"], t["plan_hash"])]
+    original = invoke("prepare-sequence", "Lumen", "Complete the original bounded chain.", *steps)
+    assert invoke("run", original["task_id"], "--expected-plan", original["plan_hash"], expected_code=2)["status"] == "FAILED"
+    old = invoke("prepare-check", "Lumen", "--file", str(continued_file.relative_to(root)))
+    snapshot = invoke("show", original["task_id"])
+    anchor = invoke("prepare-replacement", original["task_id"], "--expected-plan", original["plan_hash"],
+        "--expected-journal", snapshot["journal_hash"], "--replacement", old["task_id"], old["plan_hash"], "--repeatable")
+    invoke("cancel", anchor["task_id"], "--expected-plan", anchor["plan_hash"])
+    assert invoke("run", anchor["task_id"], "--expected-plan", anchor["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+    failed_v9 = invoke(*continuation_args(anchor))
+    assert invoke("run", failed_v9["task_id"], "--expected-plan", failed_v9["plan_hash"], expected_code=2)["status"] == "FAILED"
+    before_history = [history(t) for t in (original, anchor, failed_v9, old, *children[:2])]
+    continued_file.write_text('{"repaired":true}')
+    fixed_continued_hash = hash_file(continued_file)
+    candidate = invoke("prepare-check", "Lumen", "--file", str(continued_file.relative_to(root)))
+    snapshot = invoke("show", failed_v9["task_id"])
+    args = ("prepare-replacement", failed_v9["task_id"], "--expected-plan", failed_v9["plan_hash"],
+        "--expected-journal", snapshot["journal_hash"], "--replacement", candidate["task_id"], candidate["plan_hash"], "--continued")
+    with local.brief.workspace.task(original["task_id"]):
+        assert invoke(*args, expected_code=2)["error"] == "TASK_BUSY"
+    result = invoke(*args)
+    assert result["plan"]["schema"] == "freya.sequence-task.v10"
+    assert len(result["plan"]["replacement"]["replacement_sources"]) == 1
+    assert invoke(*args)["task_id"] == result["task_id"]
+    claim_paths = [base / "tasks" / t["task_id"] / name for t, name in
+        ((original, "replacement.json"), (anchor, "continuation.json"), (failed_v9, "replacement.json"))]
+    claims = [p.read_bytes() for p in claim_paths]
+    assert invoke("run", result["task_id"], "--expected-plan", result["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", result["task_id"])["verification"]) == 3
+    assert invoke("run", result["task_id"], "--expected-plan", result["plan_hash"])["replayed"]
+    assert invoke(*args, expected_code=2)["status"] == "SUCCEEDED"
+    assert before_history == [history(t) for t in (original, anchor, failed_v9, old, *children[:2])]
+    assert claims == [p.read_bytes() for p in claim_paths]
+    assert hash_file(continued_file) == fixed_continued_hash
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
@@ -252,6 +291,7 @@ def validate(base):
             "repeated_replacement": "PASS_TWO_HOPS_HISTORY_AND_ANCESTOR_LEASE",
             "replacement_continuation": "PASS_V8_TO_V9_REPEATED_STOPS_FRESH_PROCESS",
             "continuation_claims_and_history_unchanged": True,
+            "continued_replacement": "PASS_V9_FAILURE_REMAINING_V10_REPLACEMENT",
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}

@@ -39,10 +39,10 @@ class TaskRunner:
         service = self.sequence.replacement_continuation if replacement_aware else self.sequence.repeated if repeatable else self.sequence.continuation
         return service.prepare(source_id, expected_plan, expected_journal)
 
-    def prepare_replacement(self, source_id, expected_plan, expected_journal, candidate, *, repeatable=False):
-        if type(repeatable) is not bool:
+    def prepare_replacement(self, source_id, expected_plan, expected_journal, candidate, *, repeatable=False, continued=False):
+        if type(repeatable) is not bool or type(continued) is not bool or (repeatable and continued):
             raise TaskError("INVALID_REPLACEMENT_POLICY")
-        service = self.sequence.repeated_replacement if repeatable else self.sequence.replacement
+        service = self.sequence.continued_replacement if continued else self.sequence.repeated_replacement if repeatable else self.sequence.replacement
         return service.prepare(source_id, expected_plan, expected_journal, candidate)
 
     def reconcile(self, task_id):

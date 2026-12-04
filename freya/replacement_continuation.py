@@ -29,13 +29,18 @@ class ReplacementContinuation(RepeatedContinuation):
     def expected_claim(source, task_id, digest):
         return {'schema':'freya.replacement-continuation-claim.v1', 'source':source, 'task_id':task_id, 'plan_hash':digest}
 
-    def _load_source(self, stack, task_id, expected_plan, expected_journal):
+    def _load_source(self, stack, task_id, expected_plan, expected_journal, *, failure=False):
         from .task_sequences import REPLACEMENT_SCHEMAS, _hash
         if not _hash(expected_plan) or not _hash(expected_journal):
             raise TaskError('EXPECTED_SOURCE_HASHES_REQUIRED')
         handle = stack.enter_context(self.workspace.task(task_id))
         control = stack.enter_context(self.workspace.task(task_id, control=True))
         plan, digest, events = self.sequence._load(handle, task_id, expected_plan)
+        if failure:
+            plan, snapshot, _ = self.sequence.replacement._source(handle, control, task_id, expected_plan, expected_journal, schemas=(SCHEMA,))
+            if self.claim(control, snapshot) is not None:
+                raise TaskError('FAILED_CONTINUATION_HAS_SUCCESSOR')
+            return plan, events, snapshot, control, None
         if plan['schema'] not in (*REPLACEMENT_SCHEMAS, SCHEMA):
             raise TaskError('REPLACEMENT_CONTINUATION_SOURCE_REQUIRED')
         if sha256(encoded(events)) != expected_journal:
@@ -75,13 +80,13 @@ class ReplacementContinuation(RepeatedContinuation):
             raise TaskError('CONTINUATION_SCOPE_OR_LINEAGE_CHANGED')
 
     @contextmanager
-    def _capture(self, source_id, expected_plan, expected_journal, *, receipt=None, mode='prepare'):
+    def _capture(self, source_id, expected_plan, expected_journal, *, receipt=None, mode='prepare', failure=False):
         from .task_sequences import REPLACEMENT_SCHEMAS, CHILDREN
         with ExitStack() as stack:
-            latest = self._load_source(stack, source_id, expected_plan, expected_journal)
+            latest = self._load_source(stack, source_id, expected_plan, expected_journal, failure=failure)
             previous = latest[0]['continuation']['sources'] if latest[0]['schema'] == SCHEMA else []
             ids = [s['task_id'] for s in previous] + [source_id]
-            if len(ids) > MAX_SOURCES:
+            if len(ids) > MAX_SOURCES + int(failure):
                 raise TaskError('CONTINUATION_DEPTH_LIMIT')
             if len(set(ids)) != len(ids):
                 raise TaskError('CONTINUATION_LINEAGE_CYCLE')
@@ -94,7 +99,7 @@ class ReplacementContinuation(RepeatedContinuation):
             if anchor['schema'] not in REPLACEMENT_SCHEMAS:
                 raise TaskError('REPLACEMENT_ANCHOR_REQUIRED')
             existing = None
-            if mode == 'prepare' and latest[4] is not None:
+            if not failure and mode == 'prepare' and latest[4] is not None:
                 claim = latest[4]
                 handle = stack.enter_context(self.workspace.task(claim['task_id']))
                 plan, digest, events = self.sequence._load(handle, claim['task_id'], claim['plan_hash'])
@@ -117,7 +122,9 @@ class ReplacementContinuation(RepeatedContinuation):
                     if claim != self.expected_claim(snapshot, successor['task_id'], successor['plan_hash']):
                         raise TaskError('CONTINUATION_SUCCESSOR_CLAIM_CHANGED')
                 starts.append(start)
-            if receipt is None:
+            if failure:
+                count = starts[-1] + sum(e['state'] == 'STEP_SUCCEEDED' for e in latest[1])
+            elif receipt is None:
                 count = 0
                 while count < len(members) and members[count][3] == 'SUCCEEDED':
                     count += 1
@@ -135,7 +142,7 @@ class ReplacementContinuation(RepeatedContinuation):
             if any(m[3] != 'SUCCEEDED' for m in members[:count]):
                 raise TaskError('CONTINUATION_PREFIX_NOT_SUCCEEDED')
             remaining = members[count:]
-            if existing is None:
+            if existing is None and not failure:
                 wanted = 'SUCCEEDED' if mode == 'verify' else 'PREPARED'
                 if any(m[3] != wanted for m in remaining):
                     raise TaskError('CONTINUATION_REQUIRES_UNTOUCHED_SUFFIX')

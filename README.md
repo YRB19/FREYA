@@ -1,5 +1,17 @@
 # FREYA - The autonomous AI
 
+## Remaining replacement after continuation failure — 4 December 2026
+
+[Continued replacement](docs/continued-replacement.md) adds explicit
+`prepare-replacement --continued` for one admitted failed local child after v9.
+The new v10 plan retains the entire failure/continuation history and uses only
+the remaining allowance within the original two-replacement limit. Completed
+work is freshly verified; only the new candidate and untouched suffix execute.
+**1752 tests and eight standalone suites pass**, including 96 new cases and an
+installed v9-failure → v10-completion trial with preserved history and claims.
+A v10 cannot yet be continued or replaced again. Automatic restart execution
+remains open. Production stays PLAN_ONLY without activation.
+
 ## Continuation for replacement chains — 4 December 2026
 
 [Replacement-aware continuation](docs/replacement-continuation.md) now prepares
@@ -8,8 +20,9 @@ New v9 plans bind completed work, failed-attempt history and one durable success
 per stopped source, capped at four continuation sources. **1656 tests and eight
 standalone suites pass**, including 88 new cases and a fresh-process v8→v9→v9
 trial with preserved diagnostics, claims and source/database fingerprints.
-Production stays PLAN_ONLY without activation. Further replacement after v9
-failure and automatic restart execution remain open.
+Production stays PLAN_ONLY without activation. The later
+[continued replacement](docs/continued-replacement.md) policy covers eligible v9
+failures; automatic restart execution remains open.
 
 ## Bounded repeated local replacement — 3 December 2026
 

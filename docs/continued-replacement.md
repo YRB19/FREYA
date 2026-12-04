@@ -52,3 +52,82 @@ source/database fingerprints. Run full tests, eight standalone suites, fresh
 constrained install/four installed flows, budgets, isolated release preparation
 and ten CI jobs. Attempt scoped OpenCode review; record quota before local review
 and verified Git fallback. No production activation/canonical/recovery-history writes.
+
+## Operator flow
+
+Inspect the failed v9 task with `show`. The parent must record exactly one
+admitted failed local child; safe cancellation without failure belongs to the
+[continuation flow](replacement-continuation.md). Resolve uncertain child state
+through separate explicit recovery first. A confirmed FAILED diagnostic or
+ROLLED_BACK child is eligible; a historically successful child is never replaced.
+The original v7/v8 anchor must have used exactly one replacement.
+
+Prepare a new brief or JSON-check candidate for that same original request and
+scope. An explicit input fix may refresh JSON bytes while preserving the ordered
+paths and repository identities. Supply the inspected failed parent hashes and
+new candidate binding:
+
+```sh
+python -m freya.task_cli --db-path "$FREYA_DB" --vault-root "$FREYA_ROOT" \
+  --task-dir "$FREYA_TASKS" prepare-replacement FAILED_V9_TASK_ID \
+  --expected-plan SOURCE_PLAN_HASH --expected-journal SOURCE_JOURNAL_HASH \
+  --replacement NEW_CHILD_ID NEW_CHILD_PLAN_HASH --continued
+```
+
+Inspect the resulting v10 plan and supply its hash to `run`. The complete verified
+prefix is preserved; only the new candidate and exact untouched suffix can run.
+`--continued` and `--repeatable` are mutually exclusive. Neither the default v7
+policy nor v8 can accept a v9 root. The total allowance remains two replacements,
+including the original one. A chain that used both before continuation is refused.
+No v10 root can currently create another replacement or continuation.
+
+The receipt retains `replacement_sources` (one original failure record),
+`continuation_sources` (the anchor and up to three safely stopped v9 sources),
+`source`/`failed` (the latest failed v9 and its admitted child), and the full
+verified `prefix`. The latest failure is additional evidence, not a new allowance
+or a fifth safe continuation. Every source plan/journal/cancellation hash, owned
+old report, admission edge and historical claim is rechecked before fresh work.
+All unique historical/current children and ancestor/control leases stay held
+through publication and child actions. The candidate must be new, PREPARED,
+output-free and locally fresh; successful or changed suffix work is refused.
+
+One immutable `replacement.json` on the failed v9 publishes the successor after
+its plan and PREPARED journal are durable. `show` exposes `replacement_successor`.
+Repeating the same preparation returns its current state; a non-PREPARED state
+exits with code 2. A different candidate is refused. Before-claim crashes may
+leave an inert orphan; after-claim crashes return the same durable successor.
+No automatic cleanup, recovery, repair or retry runs.
+
+Cancellation and failure stop later admissions. Read-only `reconcile` reports
+REPLACEMENT_REVIEW_REQUIRED for a stopped v10 and advertises no unsupported
+continuation. Completed replay checks local prefix/result integrity without
+ancestors or network. Explicit `verify` requires the complete pinned history and
+fresh evidence, including bounded service-prefix GETs when present. Preparation
+performs no child action, model call or canonical write. Cooperative exclusive
+ownership of the private task workspace remains required.
+
+## Validation — 4 December 2026
+
+1752 pytest tests pass, including 96 new continued-replacement regressions. The
+343-test v5–v9 compatibility subset also passes. Coverage includes one/two-hop
+bounds, v7/v8 anchors, four safe continuation snapshots, same/later-slot failure,
+all original schemas, selected intent, prefix growth, FAILED and confirmed local
+recovery, uncertain delivery with exact failed evidence, historical-success
+refusal, changed snapshots/claims/scope, every lease, both publication crash
+windows, byte bounds, cancellation, fail-stop and idempotent current-state claims.
+A service-prefix fixture confirms one fresh GET per verification and none during
+completed ancestor-independent replay. Legacy policy switches cannot reset v10.
+
+Eight standalone suites, constrained fresh installation/dependency checks, four
+installed CLI flows, measured budgets and isolated release preparation all pass.
+The installed task trial explicitly cancels a one-hop v8, fails its v9 successor,
+fixes a fixture input and completes an inspected v10 through fresh processes.
+It proves cross-process ancestor lease refusal, same successor/current-state
+preparation, explicit verification, replay and unchanged historical
+plans/journals/reports/claims plus source/database fingerprints.
+
+OpenCode review returned provider.quota HTTP 429. Local diff review and directly
+verified Git push are the fallback. Evidence: [validation record](/Users/yoboxo/freya_backups/continued_replacement_20261204/validation.json)
+and [installed task trial](/Users/yoboxo/freya_backups/continued_replacement_20261204/installed-task.json).
+No production activation, canonical write or production recovery-history change
+occurred. Safe continuation after v10 and automatic restart execution remain open.
