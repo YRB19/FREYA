@@ -86,6 +86,8 @@ class ChildReplacement(Continuation):
             raise TaskError('UNEXPECTED_SOURCE_CANCEL_REQUEST')
         snapshot = {'task_id': task_id, 'plan_hash': digest, 'journal_hash': expected_journal,
                     'cancel_sha256': sha256(raw) if raw is not None else None}
+        if self.sequence._continuation_claim(control,snapshot,plan['schema']) is not None:
+            raise TaskError('REPLACEMENT_SOURCE_HAS_CONTINUATION')
         return plan, snapshot, count
 
     def _failed(self, member):

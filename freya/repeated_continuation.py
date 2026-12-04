@@ -42,12 +42,14 @@ class RepeatedContinuation(Continuation):
                 'journal_hash': receipt['source_journal_hash'], 'cancel_sha256': receipt['source_cancel_sha256']}
 
     def _load_source(self, stack, task_id, expected_plan, expected_journal):
-        from .task_sequences import CANCELLABLE_SCHEMAS, ALL_REPLACEMENT_SCHEMAS, REPLACEMENT_CONTINUATION_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA, _hash
+        from .task_sequences import CANCELLABLE_SCHEMAS, ALL_REPLACEMENT_SCHEMAS, REPLACEMENT_CONTINUATION_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA, CLAIMED_CONTINUATION_SCHEMA, _hash
         if not _hash(expected_plan) or not _hash(expected_journal):
             raise TaskError('EXPECTED_SOURCE_HASHES_REQUIRED')
         handle = stack.enter_context(self.workspace.task(task_id))
         control = stack.enter_context(self.workspace.task(task_id, control=True))
         plan, digest, events = self.sequence._load(handle, task_id, expected_plan)
+        if plan["schema"] == CLAIMED_CONTINUATION_SCHEMA:
+            raise TaskError("CLAIMED_CONTINUATION_POLICY_REQUIRED")
         if plan["schema"] in (*ALL_REPLACEMENT_SCHEMAS, REPLACEMENT_CONTINUATION_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA):
             raise TaskError("REPLACEMENT_CONTINUATION_REFUSED")
         if sha256(encoded(events)) != expected_journal:
@@ -64,6 +66,10 @@ class RepeatedContinuation(Continuation):
             raise TaskError('UNEXPECTED_SOURCE_CANCEL_REQUEST')
         snapshot = {'task_id': task_id, 'plan_hash': digest, 'journal_hash': expected_journal,
                     'cancel_sha256': sha256(raw) if raw is not None else None}
+        if self.sequence._continuation_claim(control,snapshot,plan['schema']) is not None:
+            raise TaskError('CLAIMED_CONTINUATION_POLICY_REQUIRED')
+        if self.sequence.replacement.claim(control,snapshot,plan['project']) is not None:
+            raise TaskError('CONTINUATION_SOURCE_ALREADY_REPLACED')
         return plan, events, snapshot
 
     @contextmanager

@@ -360,6 +360,59 @@ def validate(base):
     assert len(invoke("verify", successor["task_id"])["verification"]) == 2
     assert invoke("verify", batch["task_id"])["verification"][0]["successor_state"] == "SUCCEEDED"
     assert hash_file(restart_file) == restart_hash
+    # Original and unclaimed v5/v6 histories enter the claimed policy without
+    # backfilling old claims. A fresh CLI resumes the exact durable publication.
+    claimed_sources, claimed_children, legacy_ancestors = [], [], []
+    for legacy in (False, True):
+        children = [invoke("prepare-check", "Lumen", "--file", str(valid.relative_to(root))) for _ in range(2)]
+        steps = [value for t in children for value in ("--step", t["task_id"], t["plan_hash"])]
+        source = invoke("prepare-sequence", "Lumen", "Continue only these inspected checks.", *steps, "--cancellable")
+        for policy in ([None, "--repeatable"] if legacy else []):
+            invoke("cancel", source["task_id"], "--expected-plan", source["plan_hash"])
+            assert invoke("run", source["task_id"], "--expected-plan", source["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+            legacy_ancestors.append(source)
+            snapshot = invoke("show", source["task_id"])
+            source = invoke("prepare-continuation", source["task_id"], "--expected-plan", source["plan_hash"],
+                "--expected-journal", snapshot["journal_hash"], *([policy] if policy else []))
+        invoke("cancel", source["task_id"], "--expected-plan", source["plan_hash"])
+        assert invoke("run", source["task_id"], "--expected-plan", source["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+        claimed_sources.append(invoke("show", source["task_id"]))
+        claimed_children.extend(children)
+    args = [value for t in claimed_sources for value in ("--source", t["task_id"], t["plan_hash"], t["journal_hash"])]
+    claimed_batch = invoke("prepare-restart", *args)
+    assert [e["preview"]["schema"] for e in claimed_batch["plan"]["entries"]] == ["freya.sequence-task.v12"] * 2
+    preserved = [history(t) for t in (*claimed_sources, *legacy_ancestors, *claimed_children)]
+    def interrupted_claimed(handle, event):
+        if event["plan_hash"] == claimed_batch["plan_hash"] and event["state"] == "STEP_PUBLISHED":
+            raise KeyboardInterrupt()
+        return append_event(handle, event)
+    TaskHandle.append_event = interrupted_claimed
+    try:
+        try:
+            local.run(claimed_batch["task_id"], claimed_batch["plan_hash"])
+        except KeyboardInterrupt:
+            pass
+        else:
+            raise AssertionError("fixture must interrupt claimed original publication")
+    finally:
+        TaskHandle.append_event = append_event
+    first_claim = invoke("show", claimed_sources[0]["task_id"])["continuation_successor"]
+    assert first_claim["schema"] == "freya.continuation-claim.v1"
+    published = invoke("run", claimed_batch["task_id"], "--expected-plan", claimed_batch["plan_hash"])
+    assert published["publications"][0]["task_id"] == first_claim["task_id"] and published["child_actions"] == 0
+    assert all(invoke("show", t["task_id"])["status"] == "PREPARED" for t in claimed_children)
+    assert preserved == [history(t) for t in (*claimed_sources, *legacy_ancestors, *claimed_children)]
+    assert all(not (base / "tasks" / t["task_id"] / "continuation.json").exists() for t in legacy_ancestors)
+    assert invoke("run", claimed_batch["task_id"], "--expected-plan", claimed_batch["plan_hash"])["replayed"]
+    assert len(invoke("verify", claimed_batch["task_id"])["verification"]) == 2
+    for source, successor in zip(claimed_sources, published["publications"]):
+        args = ("prepare-continuation", source["task_id"], "--expected-plan", source["plan_hash"], "--expected-journal", source["journal_hash"])
+        assert invoke(*args, "--claimed")["task_id"] == successor["task_id"]
+        assert invoke(*args, "--repeatable", expected_code=2)["error"] == "CLAIMED_CONTINUATION_POLICY_REQUIRED"
+        assert invoke("run", successor["task_id"], "--expected-plan", successor["plan_hash"])["status"] == "SUCCEEDED"
+        assert len(invoke("verify", successor["task_id"])["verification"]) == 2
+        assert invoke(*args, "--claimed", expected_code=2)["status"] == "SUCCEEDED"
+    assert preserved[:4] == [history(t) for t in (*claimed_sources, *legacy_ancestors)]
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
@@ -370,6 +423,7 @@ def validate(base):
             "continued_replacement": "PASS_V9_FAILURE_REMAINING_V10_REPLACEMENT",
             "post_replacement_continuation": "PASS_V10_TO_REPEATED_V11_SHARED_ALLOWANCE_FRESH_PROCESS",
             "restart_coordination": "PASS_INTERRUPTED_PUBLICATION_SAME_CLAIM_NO_CHILD_ACTIONS_FRESH_CLI_RESUME",
+            "claimed_continuation": "PASS_ORIGINAL_AND_V5_V6_NO_BACKFILL_SAME_CLAIM_FRESH_CLI_RESUME",
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}

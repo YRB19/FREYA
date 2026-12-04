@@ -30,6 +30,21 @@ class ReplacementContinuation(RepeatedContinuation):
         from .task_sequences import REPLACEMENT_CONTINUATION_PROFILE
         return REPLACEMENT_CONTINUATION_PROFILE
 
+    def _previous(self, plan):
+        return plan['continuation']['sources'] if plan['schema'] == self.schema else []
+
+    def _matches_sources(self, plan, anchor, snapshots):
+        return (plan['schema'] == self.schema and encoded(plan['continuation']) ==
+                encoded(self._receipt(anchor, snapshots, plan['continuation']['prefix'])))
+
+    def _check_successor(self, snapshot, claim, successor, successor_plan, source_plan):
+        if claim != self.expected_claim(snapshot, successor['task_id'], successor['plan_hash']):
+            raise TaskError('CONTINUATION_SUCCESSOR_CLAIM_CHANGED')
+
+    @staticmethod
+    def _base_prefix(anchor):
+        return anchor['replacement']['prefix']
+
     def claim(self, control, source):
         from .task_sequences import _hash
         raw, _ = control.read('continuation.json', 4096)
@@ -103,7 +118,7 @@ class ReplacementContinuation(RepeatedContinuation):
         from .task_sequences import CHILDREN
         with ExitStack() as stack:
             latest = self._load_source(stack, source_id, expected_plan, expected_journal, failure=failure)
-            previous = latest[0]['continuation']['sources'] if latest[0]['schema'] == self.schema else []
+            previous = self._previous(latest[0])
             ids = [s['task_id'] for s in previous] + [source_id]
             if len(ids) > MAX_SOURCES + int(failure):
                 raise TaskError('CONTINUATION_DEPTH_LIMIT')
@@ -136,12 +151,11 @@ class ReplacementContinuation(RepeatedContinuation):
                 if (not 0 <= start < len(members) or plan['project'] != anchor['project'] or plan['goal'] != anchor['goal'] or
                         encoded(plan['children']) != encoded([m[2] for m in members[start:]])):
                     raise TaskError('CONTINUATION_SUFFIX_BINDING_MISMATCH')
-                if index and (plan['schema'] != self.schema or encoded(plan['continuation']) != encoded(self._receipt(anchor, snapshots[:index], plan['continuation']['prefix']))):
+                if index and not self._matches_sources(plan, anchor, snapshots[:index]):
                     raise TaskError('CONTINUATION_SOURCE_LINK_MISMATCH')
                 if index + 1 < len(lineage):
                     successor = snapshots[index + 1]
-                    if claim != self.expected_claim(snapshot, successor['task_id'], successor['plan_hash']):
-                        raise TaskError('CONTINUATION_SUCCESSOR_CLAIM_CHANGED')
+                    self._check_successor(snapshot, claim, successor, lineage[index + 1][0], plan)
                 starts.append(start)
             if failure:
                 count = starts[-1] + sum(e['state'] == 'STEP_SUCCEEDED' for e in latest[1])
@@ -174,7 +188,7 @@ class ReplacementContinuation(RepeatedContinuation):
                             raise TaskError('CONTINUATION_SUFFIX_HAS_OUTPUT')
             extra_checks = [self._verify(m) for m in members[:count]]
             checks = base_checks + extra_checks
-            prefix = list(anchor['replacement']['prefix']) + [
+            prefix = list(self._base_prefix(anchor)) + [
                 {'child':m[2], 'verification_sha256':sha256(encoded(c['verification']))}
                 for m, c in zip(members[:count], extra_checks)]
             for plan, _, _, _, _ in lineage[1:]:
@@ -216,7 +230,7 @@ class ReplacementContinuation(RepeatedContinuation):
                 _record_sequence(handle, [], digest, 'PREPARED')
             control.create('continuation.json', encoded(self.expected_claim(receipt['sources'][-1], task_id, digest)))
             return self.sequence._result(task_id, digest, [{'state':'PREPARED'}], plan=plan, verified_prefix=checks, replayed=False,
-                effect='Prepared untouched replacement-chain suffix; all historical records preserved.')
+                effect='Prepared inspected untouched suffix; all historical records preserved.')
 
     @contextmanager
     def members(self, plan, *, mode='run'):

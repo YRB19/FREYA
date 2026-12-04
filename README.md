@@ -1,5 +1,17 @@
 # FREYA - The autonomous AI
 
+## Claimed continuation for original and legacy chains — 5 December 2026
+
+[Claimed continuation](docs/claimed-continuation.md) adds
+`prepare-continuation --claimed` and restart coordination for original v1–v4,
+legacy v5/v6 and new v12 sequences. It preserves old history, binds each new
+successor with an immutable claim and counts every ancestor toward the same
+four-source limit. Interrupted publication resumes the same successor; child
+execution still requires its own inspected hash. **2112 tests and eight standalone
+suites pass**, including 138 new cases and a fresh-process original/legacy
+recovery trial. Production remains PLAN_ONLY without activation. Bounded execution
+of explicitly inspected published successors is the next controller milestone.
+
 ## Bounded restart coordination — 5 December 2026
 
 [Restart coordination](docs/restart-coordination.md) saves exact continuation

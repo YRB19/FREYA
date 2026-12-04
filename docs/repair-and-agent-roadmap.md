@@ -89,6 +89,43 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Claimed continuation for original and legacy chains (milestone-3 slice) — 5 December
+
+[Claimed continuation](claimed-continuation.md) adds explicit
+`prepare-continuation --claimed` and v12 for safely stopped original v1–v4,
+legacy v5/v6 and repeated claimed sources. Its flat four-source allowance includes
+all legacy history. Root intent, exact admitted successful prefix and untouched
+child bindings remain fixed; failures and uncertain work receive no retry or
+replacement authority. New immutable generic successor claims support idempotent
+publication and refuse competing legacy policies. Historical unclaimed edges
+remain fully checked without retroactive claims or old plan/journal rewrites.
+
+The restart coordinator now routes these sources to exact v12 previews, retaining
+its three-publication cap and zero child actions. Newly completed admitted work
+cannot alter the inspected preview. Publication interruption returns the same
+durable successor; each successor requires separate inspection and its execution
+hash. Read-only reconciliation distinguishes local eligibility, exhausted depth
+and existing successors while preserving NOT_CHECKED freshness/lineage.
+
+**2112 pytest tests pass**, including 138 new regressions covering all original
+schemas, mixed v5/v6 histories, shared bounds, exact admissions, immutable claims,
+forged policy switches, legacy siblings, all ancestor/control/member leases,
+both claim crash windows, cancellation/fail-stop, bounded service GETs and local
+completed replay. The 389-case legacy/replacement compatibility subset passes.
+The installed original and v5→v6 trial interrupts after claim durability, resumes
+through a fresh CLI, proves no child action before separate execution and preserves
+old histories without ancestor claim backfill. Eight standalone suites, four
+installed CLI flows, constrained installation/dependency checks, performance
+budgets and isolated release preparation pass. OpenCode returned quota HTTP 429;
+local diff review and verified Git fallback apply.
+
+No production activation, canonical operation or production recovery-history
+rewrite occurred. The next controller slice is bounded execution of explicitly
+inspected published successor hashes; automatic child restart remains open.
+
+Evidence: [validation record](/Users/yoboxo/freya_backups/claimed_continuation_20261205/validation.json)
+and [installed trial](/Users/yoboxo/freya_backups/claimed_continuation_20261205/installed-task.json).
+
 ### Bounded restart preview coordination (milestone-3 slice) — 5 December
 
 [Restart coordination](restart-coordination.md) adds `prepare-restart` with one to
@@ -107,7 +144,8 @@ cancellation works through the control lease while the batch journal is held.
 Completed replay is local and ancestor-independent. Explicit verification checks
 publication/history/fresh prefix, reports successor states separately and keeps
 child results NOT_VERIFIED. Child execution still requires each successor's
-inspected hash. Original/v5/v6 coordination and automatic child restart remain open.
+inspected hash. Original/v5/v6 coordination was added subsequently through the
+[claimed continuation policy](claimed-continuation.md); automatic child restart remains open.
 
 **1974 pytest tests pass**, including 106 new regressions covering all schema
 routes, order/bounds, changed source and

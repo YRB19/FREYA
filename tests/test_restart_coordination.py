@@ -90,7 +90,7 @@ def test_closed_explicit_inputs_are_checked_before_creating_batch(runner,env,mon
 
 
 @pytest.mark.parametrize('kind',['original','v5','v6','brief','check'])
-def test_unclaimed_legacy_policies_and_non_sequences_need_their_explicit_workflow(runner,env,monkeypatch,kind):
+def test_original_legacy_sources_route_to_claimed_policy_and_non_sequences_refuse(runner,env,monkeypatch,kind):
     if kind in ('brief','check'):
         task=child(runner,'brief' if kind=='brief' else 'json-check')
         with pytest.raises(TaskError):runner.prepare_restart([{'task_id':task['task_id'],'plan_hash':task['plan_hash'],'journal_hash':'0'*64}])
@@ -99,7 +99,9 @@ def test_unclaimed_legacy_policies_and_non_sequences_need_their_explicit_workflo
         stop(runner,task,monkeypatch)
         if kind!='original':
             task=runner.prepare_continuation(task['task_id'],task['plan_hash'],runner.inspect(task['task_id'])['journal_hash'],repeatable=kind=='v6');stop(runner,task,monkeypatch)
-        with pytest.raises(TaskError,match='CLAIMED_CONTINUATION_POLICY'):prepare(runner,task)
+        result=prepare(runner,task)
+        assert result['plan']['entries'][0]['preview']['schema']=='freya.sequence-task.v12'
+        assert run(runner,result)['status']=='SUCCEEDED'
 
 
 @pytest.mark.parametrize('kind',['v9','v10','v11'])

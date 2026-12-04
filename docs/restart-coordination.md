@@ -51,7 +51,7 @@ needed. No production activation or canonical/recovery-history writes.
 
 ## Operator flow
 
-Inspect each stopped v7–v11 source with `show`. Choose one to three sources in the
+Inspect each stopped v1–v12 sequence source with `show`. Choose one to three sources in the
 order their previews should be published, and supply their exact plan/journal
 hashes. Every source must be safely cancelled with a matching request, or recorded
 RECOVERY_REQUIRED / INTERRUPTED_NO_AUTOMATIC_RESUME with eligible untouched work.
@@ -71,11 +71,12 @@ contains a continuation task ID and plan hash; inspect and run those successors
 separately when ready. Coordinator SUCCEEDED means publication completed, never
 that the underlying child work succeeded or acquired execution authorization.
 
-v7/v8/v9 sources use the existing replacement-aware v9 policy; v10/v11 use v11.
-Both retain their full historical evidence, exact original intent and current
+Original v1–v4, legacy v5/v6 and claimed v12 sources use the
+[claimed v12 policy](claimed-continuation.md); v7/v8/v9 sources use the existing
+replacement-aware v9 policy; v10/v11 use v11. Each retains full historical evidence, exact original intent and current
 replacement/continuation caps, including the shared four-safe-source allowance.
-Original/v5/v6 sequences and standalone tasks retain their separate manual
-workflows because they lack the immutable successor claims needed here. An already
+Legacy v5/v6 history counts toward the v12 four-source cap, without backfilling
+historical claims. Standalone tasks retain their separate workflows. An already
 claimed source is refused when preparing a new batch; inspect its successor.
 
 Each fresh publication rechecks the entire exact preview while the source,
@@ -134,5 +135,6 @@ OpenCode returned provider.quota HTTP 429; local diff review and directly verifi
 Git push are the fallback. Evidence: [validation record](/Users/yoboxo/freya_backups/restart_coordination_20261205/validation.json)
 and [installed task trial](/Users/yoboxo/freya_backups/restart_coordination_20261205/installed-task.json).
 No production activation, canonical operation or production recovery-history
-rewrite occurred. Claim-safe coordination for original/v5/v6 chains and automatic
-child restart execution remain open.
+rewrite occurred. Claim-safe coordination for original/v5/v6 chains was added
+subsequently through the [claimed continuation policy](claimed-continuation.md).
+Automatic child restart execution remains open.

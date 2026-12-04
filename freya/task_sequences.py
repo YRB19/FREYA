@@ -14,6 +14,7 @@ from .repeated_replacement import RepeatedReplacement, SCHEMA as REPEATED_REPLAC
 from .replacement_continuation import ReplacementContinuation, SCHEMA as REPLACEMENT_CONTINUATION_SCHEMA
 from .continued_replacement import ContinuedReplacement, SCHEMA as CONTINUED_REPLACEMENT_SCHEMA
 from .post_replacement_continuation import PostReplacementContinuation, SCHEMA as POST_REPLACEMENT_CONTINUATION_SCHEMA
+from .claimed_continuation import ClaimedContinuation, SCHEMA as CLAIMED_CONTINUATION_SCHEMA
 
 
 SCHEMA = "freya.sequence-task.v1"
@@ -24,8 +25,8 @@ CONTINUATION_SCHEMA = "freya.sequence-task.v5"
 REPEATED_SCHEMA = "freya.sequence-task.v6"
 REPLACEMENT_SCHEMAS = (REPLACEMENT_SCHEMA, REPEATED_REPLACEMENT_SCHEMA)
 ALL_REPLACEMENT_SCHEMAS = (*REPLACEMENT_SCHEMAS, CONTINUED_REPLACEMENT_SCHEMA)
-CANCELLABLE_SCHEMAS = (CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CONTINUATION_SCHEMA, REPEATED_SCHEMA, *ALL_REPLACEMENT_SCHEMAS, REPLACEMENT_CONTINUATION_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA)
-CONTINUED_SCHEMAS = (CONTINUATION_SCHEMA, REPEATED_SCHEMA, REPLACEMENT_CONTINUATION_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA)
+CANCELLABLE_SCHEMAS = (CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CONTINUATION_SCHEMA, REPEATED_SCHEMA, *ALL_REPLACEMENT_SCHEMAS, REPLACEMENT_CONTINUATION_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA, CLAIMED_CONTINUATION_SCHEMA)
+CONTINUED_SCHEMAS = (CONTINUATION_SCHEMA, REPEATED_SCHEMA, REPLACEMENT_CONTINUATION_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA, CLAIMED_CONTINUATION_SCHEMA)
 CHILDREN = {
     **{f"freya.brief-task.v{v}": "brief" for v in (1, 2, 3)},
     **{f"freya.json-check-task.v{v}": "check" for v in (1, 2, 3)},
@@ -52,6 +53,7 @@ CONTINUED_REPLACEMENT_PROFILE = {**REPEATED_REPLACEMENT_PROFILE, "lineage":"VERI
 REPLACEMENT_CONTINUATION_PROFILE = {**CONTINUATION_PROFILE, "continuation":"VERIFY_REPLACEMENT_LINEAGE_NO_RETRY", "max_source_sequences":4}
 POST_REPLACEMENT_CONTINUATION_PROFILE = {**REPLACEMENT_CONTINUATION_PROFILE, "continuation":"VERIFY_CONTINUED_REPLACEMENT_LINEAGE_NO_RETRY", "max_replacements":2}
 REPEATED_PROFILE = {**CONTINUATION_PROFILE, "continuation":"VERIFY_BOUNDED_LINEAGE_NO_RETRY", "max_source_sequences":4}
+CLAIMED_CONTINUATION_PROFILE = {**REPEATED_PROFILE, "continuation":"VERIFY_CLAIMED_BOUNDED_LINEAGE_NO_RETRY", "successor_claim":"REQUIRED"}
 CANCEL_TRANSITIONS = {k: set(v) for k, v in TRANSITIONS.items()}
 for _state in ("PREPARED", "STARTED", "STEP_SUCCEEDED"):
     CANCEL_TRANSITIONS[_state].add("CANCELLED")
@@ -111,8 +113,11 @@ class SequenceService:
         self.replacement_continuation = ReplacementContinuation(self)
         self.continued_replacement = ContinuedReplacement(self)
         self.post_replacement_continuation = PostReplacementContinuation(self)
+        self.claimed_continuation = ClaimedContinuation(self)
 
     def _continuation(self, plan):
+        if plan["schema"] == CLAIMED_CONTINUATION_SCHEMA:
+            return self.claimed_continuation
         if plan["schema"] == POST_REPLACEMENT_CONTINUATION_SCHEMA:
             return self.post_replacement_continuation
         if plan["schema"] == CONTINUED_REPLACEMENT_SCHEMA:
@@ -234,7 +239,7 @@ class SequenceService:
         cancellable = plan.get("schema") in CANCELLABLE_SCHEMAS
         continued = plan.get("schema") in CONTINUED_SCHEMAS
         replaced = plan.get("schema") in ALL_REPLACEMENT_SCHEMAS
-        profile = POST_REPLACEMENT_CONTINUATION_PROFILE if plan.get("schema") == POST_REPLACEMENT_CONTINUATION_SCHEMA else CONTINUED_REPLACEMENT_PROFILE if plan.get("schema") == CONTINUED_REPLACEMENT_SCHEMA else REPLACEMENT_CONTINUATION_PROFILE if plan.get("schema") == REPLACEMENT_CONTINUATION_SCHEMA else REPEATED_REPLACEMENT_PROFILE if plan.get("schema") == REPEATED_REPLACEMENT_SCHEMA else REPLACEMENT_PROFILE if replaced else REPEATED_PROFILE if plan.get("schema") == REPEATED_SCHEMA else CONTINUATION_PROFILE if continued else CANCEL_PROFILE if cancellable else PROFILE
+        profile = CLAIMED_CONTINUATION_PROFILE if plan.get("schema") == CLAIMED_CONTINUATION_SCHEMA else POST_REPLACEMENT_CONTINUATION_PROFILE if plan.get("schema") == POST_REPLACEMENT_CONTINUATION_SCHEMA else CONTINUED_REPLACEMENT_PROFILE if plan.get("schema") == CONTINUED_REPLACEMENT_SCHEMA else REPLACEMENT_CONTINUATION_PROFILE if plan.get("schema") == REPLACEMENT_CONTINUATION_SCHEMA else REPEATED_REPLACEMENT_PROFILE if plan.get("schema") == REPEATED_REPLACEMENT_SCHEMA else REPLACEMENT_PROFILE if replaced else REPEATED_PROFILE if plan.get("schema") == REPEATED_SCHEMA else CONTINUATION_PROFILE if continued else CANCEL_PROFILE if cancellable else PROFILE
         if (set(plan) != {"schema", "task_id", "vault_root", "project", "goal", "children", "profile"} | ({"proposal"} if modeled else set()) | ({"continuation"} if continued else set()) | ({"replacement"} if replaced else set()) or
                 plan["schema"] not in (SCHEMA, MODEL_SCHEMA, *CANCELLABLE_SCHEMAS) or plan["task_id"] != task_id or
                 plan["vault_root"] != str(self.context.root) or encoded(plan["profile"]) != encoded(profile) or
@@ -312,6 +317,11 @@ class SequenceService:
                 "completed_steps": sum(e["state"] == "STEP_SUCCEEDED" for e in journal),
                 "receipt": journal[-1].get("detail", {}), **extra}
 
+    def _continuation_claim(self, control, snapshot, schema):
+        legacy = (SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CONTINUATION_SCHEMA, REPEATED_SCHEMA, CLAIMED_CONTINUATION_SCHEMA)
+        guard = self.claimed_continuation if schema in legacy else self.replacement_continuation
+        return guard.claim(control, snapshot)
+
     def inspect(self, task_id):
         with self.workspace.task(task_id) as handle:
             plan, digest, events = self._load(handle, task_id)
@@ -323,7 +333,7 @@ class SequenceService:
                 snapshot = {"task_id": task_id, "plan_hash": digest, "journal_hash": sha256(encoded(events)),
                             "cancel_sha256": sha256(raw) if raw is not None else None}
                 successor = self.replacement.claim(control, snapshot, plan["project"])
-                continued_successor = self.replacement_continuation.claim(control, snapshot)
+                continued_successor = self._continuation_claim(control, snapshot, plan["schema"])
             return self._result(task_id, digest, events, plan=plan, events=events,
                                 journal_hash=sha256(encoded(events)),
                                 cancellation_requested=cancellation, replacement_successor=successor, continuation_successor=continued_successor,
@@ -393,10 +403,36 @@ class SequenceService:
                     next_step = ("POST_REPLACEMENT_CONTINUATION_PREVIEW_AVAILABLE" if post_replacement_continuation == "PREVIEW_AVAILABLE_NOT_VERIFIED" else
                                  "CONTINUATION_DEPTH_LIMIT_REACHED" if post_replacement_continuation == "DEPTH_LIMIT_REACHED" else
                                  "NO_UNTOUCHED_WORK" if post_replacement_continuation == "NO_UNTOUCHED_WORK" else "CHILD_RECOVERY_REVIEW_REQUIRED")
+            claimed_continuation = None
+            if plan["schema"] in (SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CONTINUATION_SCHEMA, REPEATED_SCHEMA, CLAIMED_CONTINUATION_SCHEMA):
+                if plan["schema"] not in CANCELLABLE_SCHEMAS:
+                    control = stack.enter_context(self.workspace.task(task_id, control=True))
+                raw,_ = control.read("cancel.json",4096)
+                snapshot = {"task_id":task_id,"plan_hash":digest,"journal_hash":sha256(encoded(events)),
+                            "cancel_sha256":sha256(raw) if raw is not None else None}
+                claim = self.claimed_continuation.claim(control,snapshot)
+                prefix = plan.get("continuation",{}).get("prefix",[])
+                completed = sum(e["state"] == "STEP_SUCCEEDED" for e in events)
+                admitted = sum(e["state"] == "STEP_STARTED" for e in events) > completed
+                attested = count - len(prefix) in ({completed,completed + 1} if admitted else {completed})
+                safely_stopped = (state == "CANCELLED" and cancellation) or (state == "RECOVERY_REQUIRED" and
+                    events[-1]["detail"].get("code") == "INTERRUPTED_NO_AUTOMATIC_RESUME")
+                if plan["schema"] not in CANCELLABLE_SCHEMAS and raw is not None:
+                    safely_stopped = False
+                depth = len(self.claimed_continuation._previous(plan))
+                claimed_continuation = ("SUCCESSOR_ALREADY_PUBLISHED" if claim is not None else
+                    "NO_UNTOUCHED_WORK" if safely_stopped and count == len(states) else
+                    "DEPTH_LIMIT_REACHED" if safely_stopped and depth >= 4 else
+                    "PREVIEW_AVAILABLE_NOT_VERIFIED" if safely_stopped and certain and attested else "REVIEW_REQUIRED")
+                if plan["schema"] == CLAIMED_CONTINUATION_SCHEMA and safely_stopped:
+                    next_step = ("CLAIMED_SUCCESSOR_INSPECTION_REQUIRED" if claim is not None else
+                                 "CLAIMED_CONTINUATION_PREVIEW_AVAILABLE" if claimed_continuation == "PREVIEW_AVAILABLE_NOT_VERIFIED" else
+                                 "CONTINUATION_DEPTH_LIMIT_REACHED" if claimed_continuation == "DEPTH_LIMIT_REACHED" else
+                                 "NO_UNTOUCHED_WORK" if claimed_continuation == "NO_UNTOUCHED_WORK" else "CHILD_RECOVERY_REVIEW_REQUIRED")
             return self._result(task_id, digest, events, authority="INSPECTION_ONLY",
                 journal_hash=sha256(encoded(events)), cancellation_requested=cancellation,
                 children=[{**m[2], "status": m[3]} for m in members], next_step=next_step,
-                replacement_continuation=replacement_continuation, post_replacement_continuation=post_replacement_continuation,
+                replacement_continuation=replacement_continuation, post_replacement_continuation=post_replacement_continuation, claimed_continuation=claimed_continuation,
                 source_freshness="NOT_CHECKED", lineage_validation="NOT_CHECKED", artifact_integrity="NOT_CHECKED",
                 effect="Read-only restart inspection; preview and verification are required before new work.")
 

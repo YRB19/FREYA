@@ -8,6 +8,7 @@ from .task_tools import TaskError, MAX_PLAN_BYTES, decode, encoded, sha256
 from .tasks import _events, _record
 from .replacement_continuation import SCHEMA as REPLACEMENT_CONTINUATION
 from .post_replacement_continuation import SCHEMA as POST_REPLACEMENT_CONTINUATION
+from .claimed_continuation import SCHEMA as CLAIMED_CONTINUATION
 
 SCHEMA = 'freya.restart-task.v1'
 PROFILE = {'max_sources':3, 'max_successor_publications':3, 'max_prefix_verifications':6,
@@ -26,6 +27,8 @@ class RestartCoordinator:
         self.workspace = self.sequence.workspace
 
     def _guard(self, schema):
+        if schema == CLAIMED_CONTINUATION:
+            return self.sequence.claimed_continuation
         if schema == REPLACEMENT_CONTINUATION:
             return self.sequence.replacement_continuation
         if schema == POST_REPLACEMENT_CONTINUATION:
@@ -133,12 +136,14 @@ class RestartCoordinator:
             self._snapshot(source,cancellation=False)
         if len({s['task_id'] for s in sources}) != len(sources):
             raise TaskError('DUPLICATE_RESTART_SOURCE')
-        from .task_sequences import REPLACEMENT_SCHEMAS, REPLACEMENT_CONTINUATION_SCHEMA, CONTINUED_REPLACEMENT_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA
+        from .task_sequences import REPLACEMENT_SCHEMAS, REPLACEMENT_CONTINUATION_SCHEMA, CONTINUED_REPLACEMENT_SCHEMA, POST_REPLACEMENT_CONTINUATION_SCHEMA, SCHEMA as ORIGINAL, MODEL_SCHEMA, CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CONTINUATION_SCHEMA, REPEATED_SCHEMA
         entries = []
         for source in sources:
             with self.workspace.task(source['task_id']) as handle:
                 original,_,_ = self.sequence._load(handle,source['task_id'],source['plan_hash'])
-            if original['schema'] in (*REPLACEMENT_SCHEMAS,REPLACEMENT_CONTINUATION_SCHEMA):
+            if original['schema'] in (ORIGINAL, MODEL_SCHEMA, CANCELLABLE_SCHEMA, CANCELLABLE_MODEL_SCHEMA, CONTINUATION_SCHEMA, REPEATED_SCHEMA, CLAIMED_CONTINUATION):
+                guard = self.sequence.claimed_continuation
+            elif original['schema'] in (*REPLACEMENT_SCHEMAS,REPLACEMENT_CONTINUATION_SCHEMA):
                 guard = self.sequence.replacement_continuation
             elif original['schema'] in (CONTINUED_REPLACEMENT_SCHEMA,POST_REPLACEMENT_CONTINUATION_SCHEMA):
                 guard = self.sequence.post_replacement_continuation

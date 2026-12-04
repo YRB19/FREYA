@@ -58,6 +58,11 @@ class Continuation:
                 if state=='CANCELLED' and raw is None:raise TaskError('SOURCE_CANCEL_REQUEST_MISSING')
             elif raw is not None:raise TaskError('UNEXPECTED_SOURCE_CANCEL_REQUEST')
             cancel_hash=sha256(raw) if raw is not None else None
+            snapshot={'task_id':source_id,'plan_hash':digest,'journal_hash':expected_journal,'cancel_sha256':cancel_hash}
+            if self.sequence._continuation_claim(control,snapshot,source['schema']) is not None:
+                raise TaskError('CLAIMED_CONTINUATION_POLICY_REQUIRED')
+            if self.sequence.replacement.claim(control,snapshot,source['project']) is not None:
+                raise TaskError('CONTINUATION_SOURCE_ALREADY_REPLACED')
             completed=sum(e['state']=='STEP_SUCCEEDED' for e in events)
             admitted=sum(e['state']=='STEP_STARTED' for e in events)>completed
             with self.sequence._members(source['children']) as members:

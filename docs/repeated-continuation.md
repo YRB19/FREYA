@@ -1,5 +1,10 @@
 # Repeated continuation and restart inspection
 
+For immutable successor claims and coordinated publication of original/v5/v6
+sources, use the explicit [claimed continuation policy](claimed-continuation.md).
+The legacy unclaimed v5/v6 commands below retain their existing formats and
+refuse sources or ancestors that have acquired a conflicting claimed successor.
+
 Implementation plan recorded before code, 3 December 2026.
 
 Add opt-in --repeatable continuation v6 with a flat, bounded lineage of at most
