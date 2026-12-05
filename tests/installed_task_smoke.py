@@ -409,10 +409,59 @@ def validate(base):
         args = ("prepare-continuation", source["task_id"], "--expected-plan", source["plan_hash"], "--expected-journal", source["journal_hash"])
         assert invoke(*args, "--claimed")["task_id"] == successor["task_id"]
         assert invoke(*args, "--repeatable", expected_code=2)["error"] == "CLAIMED_CONTINUATION_POLICY_REQUIRED"
-        assert invoke("run", successor["task_id"], "--expected-plan", successor["plan_hash"])["status"] == "SUCCEEDED"
+    targets = [invoke("show", t["task_id"]) for t in published["publications"]]
+    args = [value for t in targets for value in ("--target", t["task_id"], t["plan_hash"], t["journal_hash"])]
+    execution = invoke("prepare-execution", *args)
+    assert execution["plan"]["schema"] == "freya.execution-queue.v1"
+    assert all(invoke("show", t["task_id"])["status"] == "PREPARED" for t in targets)
+    assert invoke("run", execution["task_id"], "--expected-plan", execution["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", execution["task_id"])["verification"]) == 2
+    assert invoke("run", execution["task_id"], "--expected-plan", execution["plan_hash"])["replayed"]
+    for source, successor in zip(claimed_sources, published["publications"]):
+        args = ("prepare-continuation", source["task_id"], "--expected-plan", source["plan_hash"], "--expected-journal", source["journal_hash"])
+        assert invoke("run", successor["task_id"], "--expected-plan", successor["plan_hash"])["replayed"]
         assert len(invoke("verify", successor["task_id"])["verification"]) == 2
         assert invoke(*args, "--claimed", expected_code=2)["status"] == "SUCCEEDED"
     assert preserved[:4] == [history(t) for t in (*claimed_sources, *legacy_ancestors)]
+    # A completed target without its queue receipt is never silently adopted.
+    # Inspect its outputs and bind only the untouched target in a new queue.
+    targets = []
+    for _ in range(2):
+        children = [invoke("prepare-check", "Lumen", "--file", str(valid.relative_to(root))) for _ in range(2)]
+        steps = [value for t in children for value in ("--step", t["task_id"], t["plan_hash"])]
+        source = invoke("prepare-sequence", "Lumen", "Keep these exact checks after interruption.", *steps, "--cancellable")
+        invoke("cancel", source["task_id"], "--expected-plan", source["plan_hash"])
+        assert invoke("run", source["task_id"], "--expected-plan", source["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+        snapshot = invoke("show", source["task_id"])
+        target = invoke("prepare-continuation", source["task_id"], "--expected-plan", source["plan_hash"], "--expected-journal", snapshot["journal_hash"], "--claimed")
+        targets.append(invoke("show", target["task_id"]))
+    args = [value for t in targets for value in ("--target", t["task_id"], t["plan_hash"], t["journal_hash"])]
+    interrupted_queue = invoke("prepare-execution", *args)
+    def interrupted_execution(handle, event):
+        if event["plan_hash"] == interrupted_queue["plan_hash"] and event["state"] == "STEP_SUCCEEDED":
+            raise KeyboardInterrupt()
+        return append_event(handle, event)
+    TaskHandle.append_event = interrupted_execution
+    try:
+        try:
+            local.run(interrupted_queue["task_id"], interrupted_queue["plan_hash"])
+        except KeyboardInterrupt:
+            pass
+        else:
+            raise AssertionError("fixture must interrupt after target verification")
+    finally:
+        TaskHandle.append_event = append_event
+    assert invoke("show", targets[0]["task_id"])["status"] == "SUCCEEDED"
+    assert invoke("show", targets[1]["task_id"])["status"] == "PREPARED"
+    sealed = [history(t) for t in targets]
+    assert invoke("run", interrupted_queue["task_id"], "--expected-plan", interrupted_queue["plan_hash"], expected_code=2)["status"] == "RECOVERY_REQUIRED"
+    assert invoke("run", interrupted_queue["task_id"], "--expected-plan", interrupted_queue["plan_hash"], expected_code=2)["replayed"]
+    assert sealed == [history(t) for t in targets]
+    assert len(invoke("verify", targets[0]["task_id"])["verification"]) == 2
+    last = invoke("show", targets[1]["task_id"])
+    explicit = invoke("prepare-execution", "--target", last["task_id"], last["plan_hash"], last["journal_hash"])
+    assert invoke("run", explicit["task_id"], "--expected-plan", explicit["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", explicit["task_id"])["verification"]) == 1
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
@@ -424,6 +473,7 @@ def validate(base):
             "post_replacement_continuation": "PASS_V10_TO_REPEATED_V11_SHARED_ALLOWANCE_FRESH_PROCESS",
             "restart_coordination": "PASS_INTERRUPTED_PUBLICATION_SAME_CLAIM_NO_CHILD_ACTIONS_FRESH_CLI_RESUME",
             "claimed_continuation": "PASS_ORIGINAL_AND_V5_V6_NO_BACKFILL_SAME_CLAIM_FRESH_CLI_RESUME",
+            "execution_queue": "PASS_FIXED_HASH_EXECUTION_INDEPENDENT_VERIFICATION_NO_INTERRUPTED_ADOPTION_EXPLICIT_UNTOUCHED_REQUEUE",
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}

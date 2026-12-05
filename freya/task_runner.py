@@ -7,6 +7,7 @@ from .service_tasks import GitHubCheckService, SCHEMA as SERVICE_SCHEMA, SELECTE
 from .task_sequences import SequenceService, SCHEMA as SEQUENCE_SCHEMA, MODEL_SCHEMA, CANCELLABLE_SCHEMAS
 from .service_retries import SCHEMA as RETRY_SCHEMA
 from .restart_coordination import RestartCoordinator, SCHEMA as RESTART_SCHEMA
+from .execution_queue import ExecutionQueue, SCHEMA as EXECUTION_SCHEMA
 
 
 class TaskRunner:
@@ -16,6 +17,7 @@ class TaskRunner:
         self.github = GitHubCheckService(self.brief.context, self.brief.workspace)
         self.sequence = SequenceService(self)
         self.restart = RestartCoordinator(self)
+        self.execution = ExecutionQueue(self)
 
     def prepare(self, *args, **kwargs):
         return self.brief.prepare(*args, **kwargs)
@@ -50,9 +52,12 @@ class TaskRunner:
     def prepare_restart(self, sources):
         return self.restart.prepare(sources)
 
+    def prepare_execution(self, targets):
+        return self.execution.prepare(targets)
+
     def reconcile(self, task_id):
         backend = self._backend(task_id)
-        return (self.restart if backend is self.restart else self.sequence).reconcile(task_id)
+        return (backend if backend in (self.restart,self.execution) else self.sequence).reconcile(task_id)
 
     def _backend(self, task_id, *, control=False):
         with self.brief.workspace.task(task_id,control=control) as handle:
@@ -73,6 +78,8 @@ class TaskRunner:
             return self.github
         if schema == RESTART_SCHEMA:
             return self.restart
+        if schema == EXECUTION_SCHEMA:
+            return self.execution
         if schema in {SEQUENCE_SCHEMA, MODEL_SCHEMA, *CANCELLABLE_SCHEMAS}:
             return self.sequence
         raise TaskError("UNSUPPORTED_TASK_PLAN")
@@ -91,4 +98,4 @@ class TaskRunner:
 
     def cancel(self, task_id, expected_plan):
         backend = self._backend(task_id,control=True)
-        return (self.restart if backend is self.restart else self.sequence).cancel(task_id, expected_plan)
+        return (backend if backend in (self.restart,self.execution) else self.sequence).cancel(task_id, expected_plan)

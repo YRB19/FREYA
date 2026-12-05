@@ -71,6 +71,11 @@ contains a continuation task ID and plan hash; inspect and run those successors
 separately when ready. Coordinator SUCCEEDED means publication completed, never
 that the underlying child work succeeded or acquired execution authorization.
 
+Explicitly inspected successor plan/journal hashes can also enter a bounded
+[execution queue](execution-queue.md). Its separate inspected hash authorizes only
+those fixed runs and independent result verification; interrupted queue actions
+require inspection.
+
 Original v1–v4, legacy v5/v6 and claimed v12 sources use the
 [claimed v12 policy](claimed-continuation.md); v7/v8/v9 sources use the existing
 replacement-aware v9 policy; v10/v11 use v11. Each retains full historical evidence, exact original intent and current

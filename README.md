@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Bounded execution of inspected successors — 5 December 2026
+
+[Execution queues](docs/execution-queue.md) bind up to three explicitly inspected
+continuation plans and prepared journals. Running the inspected queue hash executes
+them in order, independently verifies results and stops on failure or cancellation.
+Interrupted queues require inspection, including completed targets without a queue
+receipt; they never silently resume actions. **2242 tests and eight standalone
+suites pass**, including 130 new cases and an installed interruption → inspection
+→ explicit untouched-work queue trial. Production remains unchanged. Queue
+priorities and elapsed-time budgets are the next controller slice.
+
 ## Claimed continuation for original and legacy chains — 5 December 2026
 
 [Claimed continuation](docs/claimed-continuation.md) adds
@@ -10,7 +21,7 @@ four-source limit. Interrupted publication resumes the same successor; child
 execution still requires its own inspected hash. **2112 tests and eight standalone
 suites pass**, including 138 new cases and a fresh-process original/legacy
 recovery trial. Production remains PLAN_ONLY without activation. Bounded execution
-of explicitly inspected published successors is the next controller milestone.
+of explicitly inspected published successors is now available through execution queues.
 
 ## Bounded restart coordination — 5 December 2026
 

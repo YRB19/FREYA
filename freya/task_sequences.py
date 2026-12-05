@@ -235,6 +235,10 @@ class SequenceService:
         plan, digest = record["plan"], record["plan_hash"]
         if not isinstance(plan, dict) or not _hash(digest) or sha256(encoded(plan)) != digest or (expected is not None and expected != digest):
             raise TaskError("TASK_PLAN_HASH_MISMATCH")
+        self._validate_plan(plan, task_id)
+        return plan, digest
+
+    def _validate_plan(self, plan, task_id):
         modeled = plan.get("schema") in (MODEL_SCHEMA, CANCELLABLE_MODEL_SCHEMA)
         cancellable = plan.get("schema") in CANCELLABLE_SCHEMAS
         continued = plan.get("schema") in CONTINUED_SCHEMAS
@@ -260,7 +264,7 @@ class SequenceService:
             sequence_ordering.validate(plan["proposal"], plan["project"], plan["goal"], children)
         if continued or replaced:
             self._continuation(plan).validate(plan)
-        return plan, digest
+        return plan
 
     @contextmanager
     def _execution_members(self, plan):
@@ -440,70 +444,78 @@ class SequenceService:
         if expected_plan is None:
             raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
         with self.workspace.task(task_id) as handle:
-            plan, digest, events = self._load(handle, task_id, expected_plan)
-            state = events[-1]["state"]
-            if state in {"STARTED", "STEP_STARTED", "STEP_SUCCEEDED"}:
-                _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_RESUME")
-                return self._result(task_id, digest, events)
-            if state in {"FAILED", "RECOVERY_REQUIRED", "CANCELLED"}:
-                return self._result(task_id, digest, events, replayed=True, child_freshness="NOT_RECHECKED")
-            if state == "SUCCEEDED":
-                try:
-                    with self._replay_members(plan) as members:
-                        if any(m[3] != "SUCCEEDED" for m in members):
-                            raise TaskError("SEQUENCE_CHILD_NOT_SUCCEEDED")
-                        for backend, child_handle, child, _ in members:
-                            result = backend._run_locked(child_handle, child["task_id"], child["plan_hash"])
-                            if result["status"] != "SUCCEEDED" or not result.get("replayed"):
-                                raise TaskError("SEQUENCE_CHILD_CHANGED")
-                except Exception as exc:
-                    if isinstance(exc, TaskError) and str(exc) == "TASK_BUSY":
-                        raise
-                    _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_CHILD_CHANGED")
-                return self._result(task_id, digest, events, replayed=True, child_freshness="NOT_RECHECKED")
-            if not self._admit(handle, plan, digest, events):
-                return self._result(task_id, digest, events, replayed=False)
-            with self._execution_members(plan) as members:
-                if any(m[3] != "PREPARED" for m in members):
-                    raise TaskError("SEQUENCE_REQUIRES_PREPARED_CHILDREN")
-                _record_sequence(handle, events, digest, "STARTED")
-                for index, (backend, child_handle, child, _) in enumerate(members):
-                    if not self._admit(handle, plan, digest, events, index, child):
-                        break
-                    try:
+            return self._run_locked(handle, task_id, expected_plan)
+
+    def _run_locked(self, handle, task_id, expected_plan):
+        if expected_plan is None:
+            raise TaskError("EXPECTED_PLAN_HASH_REQUIRED")
+        plan, digest, events = self._load(handle, task_id, expected_plan)
+        state = events[-1]["state"]
+        if state in {"STARTED", "STEP_STARTED", "STEP_SUCCEEDED"}:
+            _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="INTERRUPTED_NO_AUTOMATIC_RESUME")
+            return self._result(task_id, digest, events)
+        if state in {"FAILED", "RECOVERY_REQUIRED", "CANCELLED"}:
+            return self._result(task_id, digest, events, replayed=True, child_freshness="NOT_RECHECKED")
+        if state == "SUCCEEDED":
+            try:
+                with self._replay_members(plan) as members:
+                    if any(m[3] != "SUCCEEDED" for m in members):
+                        raise TaskError("SEQUENCE_CHILD_NOT_SUCCEEDED")
+                    for backend, child_handle, child, _ in members:
                         result = backend._run_locked(child_handle, child["task_id"], child["plan_hash"])
-                        if result["status"] == "FAILED":
-                            _record_sequence(handle, events, digest, "FAILED", **_step(index, child), child_status="FAILED")
-                            break
-                        if result["status"] != "SUCCEEDED" or result.get("replayed") is not False:
-                            raise TaskError("SEQUENCE_CHILD_UNCERTAIN")
-                    except Exception:
-                        _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="CHILD_ACTION_UNCERTAIN")
-                        break
-                    _record_sequence(handle, events, digest, "STEP_SUCCEEDED", **_step(index, child))
-                else:
-                    _record_sequence(handle, events, digest, "SUCCEEDED")
+                        if result["status"] != "SUCCEEDED" or not result.get("replayed"):
+                            raise TaskError("SEQUENCE_CHILD_CHANGED")
+            except Exception as exc:
+                if isinstance(exc, TaskError) and str(exc) == "TASK_BUSY":
+                    raise
+                _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="COMPLETED_CHILD_CHANGED")
+            return self._result(task_id, digest, events, replayed=True, child_freshness="NOT_RECHECKED")
+        if not self._admit(handle, plan, digest, events):
             return self._result(task_id, digest, events, replayed=False)
+        with self._execution_members(plan) as members:
+            if any(m[3] != "PREPARED" for m in members):
+                raise TaskError("SEQUENCE_REQUIRES_PREPARED_CHILDREN")
+            _record_sequence(handle, events, digest, "STARTED")
+            for index, (backend, child_handle, child, _) in enumerate(members):
+                if not self._admit(handle, plan, digest, events, index, child):
+                    break
+                try:
+                    result = backend._run_locked(child_handle, child["task_id"], child["plan_hash"])
+                    if result["status"] == "FAILED":
+                        _record_sequence(handle, events, digest, "FAILED", **_step(index, child), child_status="FAILED")
+                        break
+                    if result["status"] != "SUCCEEDED" or result.get("replayed") is not False:
+                        raise TaskError("SEQUENCE_CHILD_UNCERTAIN")
+                except Exception:
+                    _record_sequence(handle, events, digest, "RECOVERY_REQUIRED", code="CHILD_ACTION_UNCERTAIN")
+                    break
+                _record_sequence(handle, events, digest, "STEP_SUCCEEDED", **_step(index, child))
+            else:
+                _record_sequence(handle, events, digest, "SUCCEEDED")
+        return self._result(task_id, digest, events, replayed=False)
 
     def verify(self, task_id):
         with self.workspace.task(task_id) as handle:
-            plan, digest, events = self._load(handle, task_id)
-            if events[-1]["state"] != "SUCCEEDED":
-                raise TaskError("SEQUENCE_NOT_SUCCEEDED")
-            if plan["schema"] in (*CONTINUED_SCHEMAS, *ALL_REPLACEMENT_SCHEMAS):
-                return self._result(task_id, digest, events, verification=self._continuation(plan).verify(plan),
-                                    effect="Read-only prefix and suffix verification; all journals unchanged.")
-            checks = []
-            with self._members(plan["children"]) as members:
-                if any(m[3] != "SUCCEEDED" for m in members):
+            return self._verify_locked(handle, task_id)
+
+    def _verify_locked(self, handle, task_id):
+        plan, digest, events = self._load(handle, task_id)
+        if events[-1]["state"] != "SUCCEEDED":
+            raise TaskError("SEQUENCE_NOT_SUCCEEDED")
+        if plan["schema"] in (*CONTINUED_SCHEMAS, *ALL_REPLACEMENT_SCHEMAS):
+            return self._result(task_id, digest, events, verification=self._continuation(plan).verify(plan),
+                                effect="Read-only prefix and suffix verification; all journals unchanged.")
+        checks = []
+        with self._members(plan["children"]) as members:
+            if any(m[3] != "SUCCEEDED" for m in members):
+                raise TaskError("SEQUENCE_CHILD_NOT_SUCCEEDED")
+            for backend, child_handle, child, _ in members:
+                result = backend._verify_locked(child_handle, child["task_id"])
+                if result["status"] != "SUCCEEDED" or result["plan_hash"] != child["plan_hash"] or result["task_id"] != child["task_id"]:
                     raise TaskError("SEQUENCE_CHILD_NOT_SUCCEEDED")
-                for backend, child_handle, child, _ in members:
-                    result = backend._verify_locked(child_handle, child["task_id"])
-                    if result["status"] != "SUCCEEDED" or result["plan_hash"] != child["plan_hash"] or result["task_id"] != child["task_id"]:
-                        raise TaskError("SEQUENCE_CHILD_NOT_SUCCEEDED")
-                    checks.append({"task_id": child["task_id"], "plan_hash": child["plan_hash"], "verification": result["verification"]})
-            return self._result(task_id, digest, events, verification=checks,
-                                effect="Read-only child verification; sequence journal unchanged.")
+                checks.append({"task_id": child["task_id"], "plan_hash": child["plan_hash"], "verification": result["verification"]})
+        return self._result(task_id, digest, events, verification=checks,
+                            effect="Read-only child verification; sequence journal unchanged.")
 
     def recover(self, task_id, expected_plan):
         if expected_plan is None:

@@ -97,6 +97,11 @@ no action authority. Originals, v5/v6 and v12 can also enter
 for up to three explicitly supplied sources. The coordinator runs no children;
 each successor still needs separate inspection and its own execution hash.
 
+Alternatively, supply explicitly inspected successor plan/journal hashes to an
+[execution queue](execution-queue.md). Its own inspected hash authorizes only that
+fixed set of successor runs and independent verification, with no action resume
+after an interrupted queue.
+
 ## Validation — 5 December 2026
 
 2112 pytest tests pass, including 138 new claimed-continuation cases. The 389-case

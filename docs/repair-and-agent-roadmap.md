@@ -89,6 +89,48 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Bounded execution of inspected successors (milestone-3 slice) — 5 December
+
+[Execution queues](execution-queue.md) add `prepare-execution` for one to three
+explicit prepared continuation v9/v11/v12 task/plan/journal bindings. Their full
+immutable plans preserve project intent and all historical caps. Duplicate or
+overlapping work refuses before creation; preparation performs no child action.
+The inspected queue hash grants only those fixed target runs, at most nine child
+actions, with independent target verification before durable completion receipts.
+The target journal lease remains held through admission, normal guarded execution,
+verification and queue receipt publication. Changed targets and competing queues
+cannot silently adopt completed work under old prepared hashes.
+
+Failure, uncertainty or verification errors stop later targets. Cooperative queue
+cancellation uses its control lease and stops later target admissions; current
+target cancellation separately stops its later child admissions. Every interrupted
+queue requires inspection without target access or action resumption, including
+success before a lost queue receipt. Operators inspect target results and prepare
+a new explicit queue for only untouched work. Terminal replay is local; explicit
+verification binds terminal journals and freshly checked results. Reconciliation
+remains read-only with NOT_CHECKED result/lineage freshness.
+
+**2242 pytest tests pass**, including 130 new regressions covering all supported
+successor routes, fixed mixed order, action limits, exact prepared bindings,
+disjointness, changed claims/history/prefix/suffix, leases through execution and
+verification, every queue/target journal crash boundary, competing queues,
+cancellation, partial failure, unverified results, closed forged plans/journals,
+byte limits, bounded GETs and local replay. The 321-case sequence/claimed/restart
+compatibility subset passes. The installed CLI trial executes a two-target queue,
+independently verifies it, then exercises a completed target whose queue receipt
+was interrupted. Fresh processes require inspection, preserve outputs and execute
+only the untouched target in a new explicit queue. Eight standalone suites, four
+installed CLI flows, constrained fresh installation/dependency checks, processing
+budgets and isolated release preparation pass.
+
+No production activation, canonical operation, credential access or old production
+recovery-history rewrite occurred. Fixed operator ordering is available; queue
+priorities and elapsed-time budgets remain the next controller slice. Unattended
+scheduling and automatic resumption of partly executed actions remain open.
+
+Evidence: [validation record](/Users/yoboxo/freya_backups/execution_queue_20261205/validation.json)
+and [installed task trial](/Users/yoboxo/freya_backups/execution_queue_20261205/installed-task.json).
+
 ### Claimed continuation for original and legacy chains (milestone-3 slice) — 5 December
 
 [Claimed continuation](claimed-continuation.md) adds explicit
@@ -120,8 +162,9 @@ budgets and isolated release preparation pass. OpenCode returned quota HTTP 429;
 local diff review and verified Git fallback apply.
 
 No production activation, canonical operation or production recovery-history
-rewrite occurred. The next controller slice is bounded execution of explicitly
-inspected published successor hashes; automatic child restart remains open.
+rewrite occurred. Bounded execution of explicitly inspected successor hashes was
+added subsequently through [execution queues](execution-queue.md); automatic
+child restart remains open.
 
 Evidence: [validation record](/Users/yoboxo/freya_backups/claimed_continuation_20261205/validation.json)
 and [installed trial](/Users/yoboxo/freya_backups/claimed_continuation_20261205/installed-task.json).
