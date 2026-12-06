@@ -509,6 +509,27 @@ def validate(base):
         "--priority", "9", "--max-seconds", "10")
     assert invoke("run", new_queue["task_id"], "--expected-plan", new_queue["plan_hash"])["status"] == "SUCCEEDED"
     assert len(invoke("verify", new_queue["task_id"])["verification"]) == 1
+    # Historical reports preserve overlapping observations instead of presenting
+    # an older queue's missing admission as current untouched work.
+    observed = [execution, interrupted_queue, scheduled, new_queue]
+    sealed = [history(t) for t in (*observed, *targets)]
+    args = [value for q in observed for value in ("--queue", q["task_id"])]
+    reporting = invoke("report-queues", *args)
+    assert reporting["status"] == "REPORTED" and reporting["queues_observed"] == 4
+    assert [q["recorded_state"] for q in reporting["queues"]] == ["SUCCEEDED", "RECOVERY_REQUIRED", "BUDGET_EXHAUSTED", "SUCCEEDED"]
+    assert reporting["target_occurrences"] == 7 and reporting["unique_target_plan_bindings"] == 6
+    assert reporting["overlapping_targets"][0]["task_id"] == targets[0]["task_id"]
+    assert reporting["queues"][2]["targets"][1]["receipt_state"] == "NO_ADMISSION_RECEIPT"
+    assert reporting["queues"][3]["targets"][0]["receipt_state"] == "COMPLETED_RECEIPT"
+    assert reporting["result_freshness"] == reporting["target_freshness"] == "NOT_CHECKED"
+    digest = reporting.pop("report_hash")
+    from freya.task_tools import encoded, sha256
+    assert digest == sha256(encoded(reporting))
+    assert invoke("report-queues", *args)["report_hash"] == digest
+    partial = invoke("report-queues", *args, "--queue", "task-" + "f" * 32, expected_code=2)
+    assert partial["status"] == "PARTIAL" and partial["queues_observed"] == 4 and partial["queues_unavailable"] == 1
+    assert partial["queues"][-1]["code"] == "QUEUE_NOT_FOUND"
+    assert sealed == [history(t) for t in (*observed, *targets)]
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
@@ -522,6 +543,7 @@ def validate(base):
             "claimed_continuation": "PASS_ORIGINAL_AND_V5_V6_NO_BACKFILL_SAME_CLAIM_FRESH_CLI_RESUME",
             "execution_queue": "PASS_FIXED_HASH_EXECUTION_INDEPENDENT_VERIFICATION_NO_INTERRUPTED_ADOPTION_EXPLICIT_UNTOUCHED_REQUEUE",
             "queue_scheduling": "PASS_PRIORITY_BOUND_ELAPSED_STOP_VERIFIED_TARGET_FRESH_PROCESS_REPLAY_EXPLICIT_REQUEUE",
+            "queue_reporting": "PASS_FRESH_PROCESS_MIXED_QUEUE_STATES_OVERLAP_PARTIAL_COVERAGE_NO_HISTORY_OR_SOURCE_CHANGES",
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}

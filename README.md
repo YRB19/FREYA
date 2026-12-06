@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Cross-project queue status and reporting — 7 December 2026
+
+[Queue reports](docs/queue-reporting.md) group historical progress from up to ten
+explicitly selected execution queues by project. They show receipts, stops,
+priorities, recorded budgets and overlapping targets without accessing or running
+targets. Busy or invalid queues remain visible as partial coverage; freshness is
+NOT_CHECKED. **2446 tests and eight standalone suites pass**, including 101 new
+cases and a fresh-process mixed-state/overlap/partial-report trial. Production
+remains unchanged. A longer three-project evaluation and cost budgets remain open.
+
 ## Queue priorities and elapsed admission budgets — 6 December 2026
 
 [Queue scheduling](docs/queue-scheduling.md) adds explicit priorities and a
@@ -9,7 +19,7 @@ while budget exhaustion leaves later targets untouched for a new explicit queue.
 Interrupted queues still require inspection. **2345 tests and eight standalone
 suites pass**, including 103 new regressions and an installed budget-stop,
 fresh-process replay and explicit requeue trial. Production remains unchanged.
-Cross-project queue status and reporting are the next controller slice.
+[Cross-project queue status and reporting](docs/queue-reporting.md) are now available.
 
 ## Bounded execution of inspected successors — 5 December 2026
 

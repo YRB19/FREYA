@@ -99,6 +99,8 @@ def main(argv=None):
     execution.add_argument("--target", nargs=3, action="append", required=True, metavar=("TASK_ID", "PLAN_HASH", "JOURNAL_HASH"))
     execution.add_argument("--max-seconds", type=int, help="Opt into a 1–3600 second monotonic budget for new target admissions; admitted targets may finish")
     execution.add_argument("--priority", type=int, action="append", help="0–9, higher first; repeat once per target in input order, requires --max-seconds; omitted priorities default to zero")
+    report = commands.add_parser("report-queues", help="Read historical status of 1–10 explicit execution queues; does not verify or run targets")
+    report.add_argument("--queue", action="append", required=True, dest="queues", help="Explicit execution-queue ID (repeatable, unique)")
     for command in ("show", "verify", "run", "recover", "cancel", "reconcile"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
@@ -136,6 +138,8 @@ def main(argv=None):
                                          github=github_scope if any(v is not None for v in github_scope.values()) else None,
                                          limit=args.limit, select=args.select,
                                          client_factory=(lambda: _client(args.config)) if args.ask else None)
+        elif args.command == "report-queues":
+            result = service.report_queues(args.queues)
         elif args.command == "show":
             result = service.inspect(args.task_id)
         elif args.command == "reconcile":
@@ -149,6 +153,8 @@ def main(argv=None):
         else:
             result = service.recover(args.task_id, args.expected_plan)
         print(json.dumps(_redact(result), indent=2))
+        if args.command == "report-queues" and result["status"] != "REPORTED":
+            return 2
         if args.command in {"prepare-goal", "prepare-sequence", "prepare-retry", "prepare-replacement", "prepare-continuation", "prepare-restart", "prepare-execution"} and result["status"] != "PREPARED":
             return 2
         if args.command in {"run", "verify"} and result["status"] != "SUCCEEDED":

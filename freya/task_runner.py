@@ -59,6 +59,10 @@ class TaskRunner:
             return self.scheduled_execution.prepare(targets,priorities=priorities,max_seconds=max_seconds)
         return self.execution.prepare(targets)
 
+    def report_queues(self, queue_ids):
+        from .queue_reporting import report
+        return report(self, queue_ids)
+
     def reconcile(self, task_id):
         backend = self._backend(task_id)
         return (backend if backend in (self.restart,self.execution,self.scheduled_execution) else self.sequence).reconcile(task_id)

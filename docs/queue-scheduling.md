@@ -131,3 +131,11 @@ Normal Git publication is checked directly against the remote head and CI.
 Evidence: [validation record](/Users/yoboxo/freya_backups/queue_scheduling_20261206/validation.json),
 [installed task trial](/Users/yoboxo/freya_backups/queue_scheduling_20261206/installed-task.json)
 and [review quota result](/Users/yoboxo/freya_backups/queue_scheduling_20261206/opencode-review.jsonl).
+
+## Historical reports across queues — 7 December 2026
+
+Use [queue reporting](queue-reporting.md) to observe up to ten explicitly selected
+v1/v2 execution queues together. It groups recorded receipts by project, includes
+priorities/budget observations, flags overlapping target histories and preserves
+partial coverage when a queue is unavailable. Reporting does not verify or run
+targets, establish current untouched work, or grant rescheduling authority.

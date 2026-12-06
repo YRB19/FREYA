@@ -146,3 +146,11 @@ admission budget. Omitting both options preserves this v1 format and behavior.
 Admitted targets may finish after the deadline; later admissions stop without
 rescheduling authority. All exact target bindings, historical limits, leases,
 verification, cancellation and interruption rules above remain in force.
+
+## Historical reports across queues — 7 December 2026
+
+Use [queue reporting](queue-reporting.md) to observe up to ten explicitly selected
+v1/v2 execution queues together. It groups recorded receipts by project, includes
+priorities/budget observations, flags overlapping target histories and preserves
+partial coverage when a queue is unavailable. Reporting does not verify or run
+targets, establish current untouched work, or grant rescheduling authority.

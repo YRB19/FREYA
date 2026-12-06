@@ -89,6 +89,48 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Cross-project queue status and reporting (milestone-4 slice) — 7 December
+
+[Queue reports](queue-reporting.md) add read-only `report-queues --queue` for one
+to ten explicit execution-queue v1/v2 IDs. Under each queue's ordinary and control
+leases, existing validators check plans, journals, timing and cancellation. The
+compact redacted report binds exact observed plan/journal hashes, project/goal
+labels, recorded stops, next inspection steps, priorities and recorded budgets.
+It groups durable completion receipts, admissions without completion receipts and
+entries without admission receipts. These are historical observations; all target,
+result, source and lineage freshness remains NOT_CHECKED. Reports open no target,
+child, ancestor, source, live registry, model, clock or network.
+
+Project totals count available queue-entry occurrences. Repeated target IDs are
+flagged with separate queue/plan bindings and receipt categories, preserving an
+older queue's missing admission alongside another queue's completion. No history
+is merged and no current untouched-work or rescheduling authority is inferred.
+Snapshots are coherent per queue, not atomic across queues. Busy/missing/invalid
+or unsupported queues produce bounded unavailable rows without unvalidated plan
+content. Valid observations remain visible, while PARTIAL reports exit 2.
+REPORTED/exit 0 describes full observation coverage, including stopped outcomes.
+A deterministic hash binds the redacted report; encoded output is bounded.
+
+**2446 pytest tests pass**, including 101 new regressions for eligible successor
+schemas, both queue versions, three registered fixture projects, priority order,
+all recorded state boundaries, actual interruption windows, partial coverage,
+closed forged schedules/receipts, exact hashes, overlap counts, queue leases,
+input/output bounds, clock/target-free reads and missing-workspace refusal. Eight
+standalone suites, four installed CLI flows, constrained fresh installation and
+dependency checks, processing budgets and isolated release preparation pass.
+The installed trial reports success, recovery and budget stops together, preserves
+overlapping histories, checks deterministic hashes and partial-coverage exit codes
+in fresh CLI processes, and preserves source/database fingerprints.
+
+OpenCode returned provider.quota (HTTP 429); local diff review and directly
+verified Git publication provide the roadmap fallback. No production activation,
+canonical operation, credential access or old recovery-history rewrite occurred.
+Longer three-project evaluation, cost budgets, discovery and unattended execution
+remain open.
+
+Evidence: [validation record](/Users/yoboxo/freya_backups/queue_reporting_20261207/validation.json)
+and [installed task trial](/Users/yoboxo/freya_backups/queue_reporting_20261207/installed-task.json).
+
 ### Explicit priorities and elapsed admission budgets (milestone-4 slice) — 6 December
 
 [Queue scheduling](queue-scheduling.md) adds opt-in execution-queue v2 through
@@ -122,8 +164,8 @@ publication verification provide the documented fallback.
 
 No production activation, canonical operation, credential access or old production
 recovery-history rewrite occurred. This is an explicit operator scheduling policy;
-cross-project queue status/reporting and a longer representative trial remain
-open, along with cost budgets, discovery and unattended execution.
+[cross-project queue reporting](queue-reporting.md) is now available. A longer
+representative trial remains open, along with cost budgets, discovery and unattended execution.
 
 Evidence: [validation record](/Users/yoboxo/freya_backups/queue_scheduling_20261206/validation.json)
 and [installed task trial](/Users/yoboxo/freya_backups/queue_scheduling_20261206/installed-task.json).
