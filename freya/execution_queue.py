@@ -19,6 +19,11 @@ TERMINAL = {'SUCCEEDED','FAILED','RECOVERY_REQUIRED','CANCELLED'}
 
 
 class ExecutionQueue:
+    schema = SCHEMA
+    profile = PROFILE
+    transitions = TRANSITIONS
+    terminal = TERMINAL
+
     def __init__(self, runner):
         self.runner = runner
         self.sequence = runner.sequence
@@ -37,16 +42,25 @@ class ExecutionQueue:
             raise TaskError('INVALID_EXECUTION_TARGET')
         self.workspace._id(target['task_id'])
 
+    def _plan_fields(self):
+        return {'schema','task_id','vault_root','profile','entries'}
+
+    def _entry_fields(self):
+        return {'target','plan'}
+
+    def _validate_schedule(self,plan):
+        pass
+
     def _validate(self, plan):
-        if (not isinstance(plan,dict) or set(plan) != {'schema','task_id','vault_root','profile','entries'} or
-                plan['schema'] != SCHEMA or plan['vault_root'] != str(self.sequence.context.root) or
-                encoded(plan['profile']) != encoded(PROFILE) or not isinstance(plan['entries'],list) or
-                not 1 <= len(plan['entries']) <= PROFILE['max_targets']):
+        if (not isinstance(plan,dict) or set(plan) != self._plan_fields() or
+                plan['schema'] != self.schema or plan['vault_root'] != str(self.sequence.context.root) or
+                encoded(plan['profile']) != encoded(self.profile) or not isinstance(plan['entries'],list) or
+                not 1 <= len(plan['entries']) <= self.profile['max_targets']):
             raise TaskError('INVALID_EXECUTION_PLAN')
         self.workspace._id(plan['task_id'])
         occupied = {plan['task_id']}
         for entry in plan['entries']:
-            if not isinstance(entry,dict) or set(entry) != {'target','plan'}:
+            if not isinstance(entry,dict) or set(entry) != self._entry_fields():
                 raise TaskError('INVALID_EXECUTION_ENTRY')
             target,p = entry['target'],entry['plan']
             self._binding(target)
@@ -62,6 +76,13 @@ class ExecutionQueue:
             if occupied & ids:
                 raise TaskError('OVERLAPPING_EXECUTION_TARGETS')
             occupied.update(ids)
+        self._validate_schedule(plan)
+
+    def _journal_events(self,plan,events):
+        return events
+
+    def _budget_event(self,plan,state,detail,count,active):
+        return False
 
     @staticmethod
     def _step(plan,index):
@@ -80,9 +101,14 @@ class ExecutionQueue:
         if plan['task_id'] != task_id:
             raise TaskError('INVALID_EXECUTION_PLAN')
         try:
-            events = _events(handle,digest,TRANSITIONS)
+            events = _events(handle,digest,self.transitions)
         except (TaskError,TypeError,ValueError,KeyError) as exc:
             raise TaskError('INVALID_EXECUTION_JOURNAL') from exc
+        self._validate_events(plan,self._journal_events(plan,events))
+        return plan,digest,events
+
+    def _validate_events(self,plan,events):
+        from .task_sequences import _hash
         count,active = 0,False
         for event in events:
             state,detail = event['state'],event['detail']
@@ -112,9 +138,10 @@ class ExecutionQueue:
                 if (set(detail) != {'index','entry_sha256','code'} or detail['code'] not in codes or
                         encoded({k:detail[k] for k in ('index','entry_sha256')}) != encoded(self._step(plan,count))):
                     raise TaskError('INVALID_EXECUTION_FAILURE')
+            elif self._budget_event(plan,state,detail,count,active):
+                continue
             elif detail or (state=='CANCELLED' and (active or count == len(plan['entries']))) or (state=='SUCCEEDED' and (active or count != len(plan['entries']))):
                 raise TaskError('INVALID_EXECUTION_JOURNAL')
-        return plan,digest,events
 
     @staticmethod
     def _completed(plan,events):
@@ -140,7 +167,13 @@ class ExecutionQueue:
         return plan
 
     def prepare(self,targets):
-        if not isinstance(targets,list) or not 1 <= len(targets) <= PROFILE['max_targets']:
+        entries = self._prepare_entries(targets)
+        plan = {'schema':self.schema,'task_id':'task-'+uuid.uuid4().hex,'vault_root':str(self.sequence.context.root),
+                'profile':dict(self.profile),'entries':entries}
+        return self._publish(plan)
+
+    def _prepare_entries(self,targets):
+        if not isinstance(targets,list) or not 1 <= len(targets) <= self.profile['max_targets']:
             raise TaskError('EXECUTION_TARGET_LIMIT')
         for target in targets:
             self._binding(target)
@@ -153,8 +186,9 @@ class ExecutionQueue:
                         raise TaskError('EXECUTION_TARGET_CANCEL_REQUESTED')
                     with self._guard(plan['schema']).members(plan):
                         entries.append({'target':dict(target),'plan':plan})
-        plan = {'schema':SCHEMA,'task_id':'task-'+uuid.uuid4().hex,'vault_root':str(self.sequence.context.root),
-                'profile':dict(PROFILE),'entries':entries}
+        return entries
+
+    def _publish(self,plan):
         self._validate(plan)
         digest = sha256(encoded(plan));raw = encoded({'plan':plan,'plan_hash':digest})
         if len(raw) > MAX_PLAN_BYTES:
@@ -162,29 +196,44 @@ class ExecutionQueue:
         self.workspace.new(plan['task_id'])
         with self.workspace.task(plan['task_id']) as handle:
             handle.create('plan.json',raw)
-            _record(handle,[],digest,'PREPARED',transitions=TRANSITIONS)
+            _record(handle,[],digest,'PREPARED',transitions=self.transitions)
         return self._result(plan,digest,[{'state':'PREPARED'}],plan=plan)
 
-    def _record(self,handle,events,digest,state,**detail):
-        _record(handle,events,digest,state,transitions=TRANSITIONS,**detail)
+    def _record(self,handle,events,digest,state,*,_runtime=None,**detail):
+        _record(handle,events,digest,state,transitions=self.transitions,**detail)
+
+    def _runtime(self,plan):
+        return None
+
+    def _before_target(self,plan,handle,events,digest,runtime,index):
+        return False
+
+    def _record_admission(self,plan,handle,events,digest,runtime,index):
+        self._record(handle,events,digest,'STEP_STARTED',_runtime=runtime,**self._step(plan,index))
+        return True
 
     def run(self,task_id,expected_plan):
         if expected_plan is None:
             raise TaskError('EXPECTED_PLAN_HASH_REQUIRED')
         with self.workspace.task(task_id) as handle:
             plan,digest,events = self._load(handle,task_id,expected_plan)
-            if events[-1]['state'] in TERMINAL:
+            if events[-1]['state'] in self.terminal:
                 return self._result(plan,digest,events,replayed=True,result_freshness='NOT_CHECKED')
             if events[-1]['state'] != 'PREPARED':
                 self._record(handle,events,digest,'RECOVERY_REQUIRED',code='EXECUTION_INTERRUPTED_NO_AUTOMATIC_RESUME')
                 return self._result(plan,digest,events,replayed=False)
+            runtime = self._runtime(plan)
+            def record(state,**detail):
+                self._record(handle,events,digest,state,_runtime=runtime,**detail)
             with self.workspace.task(task_id,control=True) as control:
                 if self.sequence._cancel_request(control,task_id,digest):
-                    self._record(handle,events,digest,'CANCELLED')
+                    record('CANCELLED')
                     return self._result(plan,digest,events)
-                self._record(handle,events,digest,'STARTED')
+                record('STARTED')
             for index,entry in enumerate(plan['entries']):
                 step = self._step(plan,index);target = entry['target']
+                if self._before_target(plan,handle,events,digest,runtime,index):
+                    return self._result(plan,digest,events)
                 # The target journal lease stays held from exact admission through
                 # execution, independent verification and the durable queue receipt.
                 with ExitStack() as stack:
@@ -192,21 +241,22 @@ class ExecutionQueue:
                         target_handle = stack.enter_context(self.workspace.task(target['task_id']))
                         self._prepared(target_handle,target,entry['plan'])
                     except Exception:
-                        self._record(handle,events,digest,'FAILED',**step,code='TARGET_NOT_ADMITTED')
+                        record('FAILED',**step,code='TARGET_NOT_ADMITTED')
                         return self._result(plan,digest,events)
                     with self.workspace.task(task_id,control=True) as control:
                         if self.sequence._cancel_request(control,task_id,digest):
-                            self._record(handle,events,digest,'CANCELLED')
+                            record('CANCELLED')
                             return self._result(plan,digest,events)
-                        self._record(handle,events,digest,'STEP_STARTED',**step)
+                        if not self._record_admission(plan,handle,events,digest,runtime,index):
+                            return self._result(plan,digest,events)
                     try:
                         result = self.sequence._run_locked(target_handle,target['task_id'],target['plan_hash'])
                     except Exception:
-                        self._record(handle,events,digest,'RECOVERY_REQUIRED',**step,code='TARGET_OUTCOME_UNCERTAIN')
+                        record('RECOVERY_REQUIRED',**step,code='TARGET_OUTCOME_UNCERTAIN')
                         return self._result(plan,digest,events)
                     if result['status'] != 'SUCCEEDED':
                         uncertain = result['status'] not in ('FAILED','CANCELLED')
-                        self._record(handle,events,digest,'RECOVERY_REQUIRED' if uncertain else 'FAILED',**step,
+                        record('RECOVERY_REQUIRED' if uncertain else 'FAILED',**step,
                                      code='TARGET_OUTCOME_UNCERTAIN' if uncertain else 'TARGET_NOT_SUCCEEDED')
                         return self._result(plan,digest,events)
                     try:
@@ -215,11 +265,11 @@ class ExecutionQueue:
                         if check['status'] != 'SUCCEEDED' or check['plan_hash'] != target['plan_hash'] or check['task_id'] != target['task_id']:
                             raise TaskError('EXECUTION_RESULT_BINDING_CHANGED')
                     except Exception:
-                        self._record(handle,events,digest,'RECOVERY_REQUIRED',**step,code='TARGET_RESULT_NOT_VERIFIED')
+                        record('RECOVERY_REQUIRED',**step,code='TARGET_RESULT_NOT_VERIFIED')
                         return self._result(plan,digest,events)
-                    self._record(handle,events,digest,'STEP_SUCCEEDED',**step,
+                    record('STEP_SUCCEEDED',**step,
                                  target_journal_hash=sha256(encoded(target_events)),verification_sha256=sha256(encoded(check['verification'])))
-            self._record(handle,events,digest,'SUCCEEDED')
+            record('SUCCEEDED')
             return self._result(plan,digest,events,replayed=False)
 
     def inspect(self,task_id):

@@ -89,6 +89,45 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Explicit priorities and elapsed admission budgets (milestone-4 slice) — 6 December
+
+[Queue scheduling](queue-scheduling.md) adds opt-in execution-queue v2 through
+`prepare-execution --max-seconds`, with optional per-target `--priority` values.
+Priorities 0–9 run higher first, with stable input order for ties. The inspected
+hash binds priorities, original positions, full target plans and a 1–3600 second
+budget. Existing v1 queues retain their format and behavior. The three-target,
+nine-child and full historical continuation limits remain unchanged.
+
+A monotonic clock limits new target admissions, checked before target access and
+again immediately before the durable admission receipt using one shared sample.
+An admitted target may finish its bounded children and independent verification
+after the deadline. Later unadmitted targets remain untouched when the queue
+records terminal BUDGET_EXHAUSTED; all completed targets still yield success.
+Cancellation takes precedence at the same check. Failures and uncertain results
+retain their own causes. Every interrupted run requires inspection without
+starting another clock or resuming actions. Replay stays local, remaining-target
+freshness is NOT_CHECKED, and only a new explicit queue authorizes untouched work.
+
+**2345 pytest tests pass**, including 103 new regressions for all supported
+successor routes, stable priorities across three registered fixture projects,
+exact deadline boundaries, precheck/verification time, admitted-target overrun,
+cancellation, clock failures, interruption windows, forged schedules/timing,
+leases and bounded service reads. The 236-case execution/restart compatibility
+subset passes. Eight standalone suites, four installed CLI flows, fresh constrained
+installation/dependency checks, processing budgets and isolated release preparation
+pass. The installed priority/budget trial preserves source/database fingerprints,
+replays a stop in a fresh process and explicitly requeues only untouched work.
+OpenCode review returned a quota error (HTTP 429); local diff review and direct Git
+publication verification provide the documented fallback.
+
+No production activation, canonical operation, credential access or old production
+recovery-history rewrite occurred. This is an explicit operator scheduling policy;
+cross-project queue status/reporting and a longer representative trial remain
+open, along with cost budgets, discovery and unattended execution.
+
+Evidence: [validation record](/Users/yoboxo/freya_backups/queue_scheduling_20261206/validation.json)
+and [installed task trial](/Users/yoboxo/freya_backups/queue_scheduling_20261206/installed-task.json).
+
 ### Bounded execution of inspected successors (milestone-3 slice) — 5 December
 
 [Execution queues](execution-queue.md) add `prepare-execution` for one to three
@@ -124,8 +163,8 @@ installed CLI flows, constrained fresh installation/dependency checks, processin
 budgets and isolated release preparation pass.
 
 No production activation, canonical operation, credential access or old production
-recovery-history rewrite occurred. Fixed operator ordering is available; queue
-priorities and elapsed-time budgets remain the next controller slice. Unattended
+recovery-history rewrite occurred. Fixed operator ordering was subsequently extended
+with [explicit priorities and elapsed admission budgets](queue-scheduling.md). Unattended
 scheduling and automatic resumption of partly executed actions remain open.
 
 Evidence: [validation record](/Users/yoboxo/freya_backups/execution_queue_20261205/validation.json)

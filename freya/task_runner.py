@@ -8,6 +8,7 @@ from .task_sequences import SequenceService, SCHEMA as SEQUENCE_SCHEMA, MODEL_SC
 from .service_retries import SCHEMA as RETRY_SCHEMA
 from .restart_coordination import RestartCoordinator, SCHEMA as RESTART_SCHEMA
 from .execution_queue import ExecutionQueue, SCHEMA as EXECUTION_SCHEMA
+from .queue_scheduling import ScheduledExecutionQueue, SCHEMA as SCHEDULED_EXECUTION_SCHEMA
 
 
 class TaskRunner:
@@ -18,6 +19,7 @@ class TaskRunner:
         self.sequence = SequenceService(self)
         self.restart = RestartCoordinator(self)
         self.execution = ExecutionQueue(self)
+        self.scheduled_execution = ScheduledExecutionQueue(self)
 
     def prepare(self, *args, **kwargs):
         return self.brief.prepare(*args, **kwargs)
@@ -52,12 +54,14 @@ class TaskRunner:
     def prepare_restart(self, sources):
         return self.restart.prepare(sources)
 
-    def prepare_execution(self, targets):
+    def prepare_execution(self, targets, *, priorities=None, max_seconds=None):
+        if priorities is not None or max_seconds is not None:
+            return self.scheduled_execution.prepare(targets,priorities=priorities,max_seconds=max_seconds)
         return self.execution.prepare(targets)
 
     def reconcile(self, task_id):
         backend = self._backend(task_id)
-        return (backend if backend in (self.restart,self.execution) else self.sequence).reconcile(task_id)
+        return (backend if backend in (self.restart,self.execution,self.scheduled_execution) else self.sequence).reconcile(task_id)
 
     def _backend(self, task_id, *, control=False):
         with self.brief.workspace.task(task_id,control=control) as handle:
@@ -80,6 +84,8 @@ class TaskRunner:
             return self.restart
         if schema == EXECUTION_SCHEMA:
             return self.execution
+        if schema == SCHEDULED_EXECUTION_SCHEMA:
+            return self.scheduled_execution
         if schema in {SEQUENCE_SCHEMA, MODEL_SCHEMA, *CANCELLABLE_SCHEMAS}:
             return self.sequence
         raise TaskError("UNSUPPORTED_TASK_PLAN")
@@ -98,4 +104,4 @@ class TaskRunner:
 
     def cancel(self, task_id, expected_plan):
         backend = self._backend(task_id,control=True)
-        return (backend if backend in (self.restart,self.execution) else self.sequence).cancel(task_id, expected_plan)
+        return (backend if backend in (self.restart,self.execution,self.scheduled_execution) else self.sequence).cancel(task_id, expected_plan)

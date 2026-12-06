@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Queue priorities and elapsed admission budgets — 6 December 2026
+
+[Queue scheduling](docs/queue-scheduling.md) adds explicit priorities and a
+1–3600 second admission budget to inspected execution queues. Higher priorities
+run first; ties preserve input order. Admitted targets finish and are verified,
+while budget exhaustion leaves later targets untouched for a new explicit queue.
+Interrupted queues still require inspection. **2345 tests and eight standalone
+suites pass**, including 103 new regressions and an installed budget-stop,
+fresh-process replay and explicit requeue trial. Production remains unchanged.
+Cross-project queue status and reporting are the next controller slice.
+
 ## Bounded execution of inspected successors — 5 December 2026
 
 [Execution queues](docs/execution-queue.md) bind up to three explicitly inspected
@@ -8,8 +19,8 @@ them in order, independently verifies results and stops on failure or cancellati
 Interrupted queues require inspection, including completed targets without a queue
 receipt; they never silently resume actions. **2242 tests and eight standalone
 suites pass**, including 130 new cases and an installed interruption → inspection
-→ explicit untouched-work queue trial. Production remains unchanged. Queue
-priorities and elapsed-time budgets are the next controller slice.
+→ explicit untouched-work queue trial. Production remains unchanged. Explicit
+[priorities and elapsed admission budgets](docs/queue-scheduling.md) are now available.
 
 ## Claimed continuation for original and legacy chains — 5 December 2026
 

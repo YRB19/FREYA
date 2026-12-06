@@ -136,3 +136,13 @@ receipts, malformed journal value handling, exact eligibility tests, explicit
 verification/sequence-entry lease coverage and execution-specific errors. Local
 evidence links retain the repository's existing artifact-reference convention.
 See the [review resolutions](/Users/yoboxo/freya_backups/execution_queue_20261205/opencode-review-resolutions.json).
+
+## Opt-in priorities and admission budgets — 6 December 2026
+
+The [queue scheduling policy](queue-scheduling.md) adds `--max-seconds` and optional
+per-target `--priority` values to this preparation command. These create a new v2
+plan whose inspected hash binds sorted priorities and the cooperative elapsed
+admission budget. Omitting both options preserves this v1 format and behavior.
+Admitted targets may finish after the deadline; later admissions stop without
+rescheduling authority. All exact target bindings, historical limits, leases,
+verification, cancellation and interruption rules above remain in force.

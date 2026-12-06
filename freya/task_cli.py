@@ -97,6 +97,8 @@ def main(argv=None):
     restart.add_argument("--source", nargs=3, action="append", required=True, metavar=("TASK_ID", "PLAN_HASH", "JOURNAL_HASH"))
     execution = commands.add_parser("prepare-execution", help="Preview execution of up to three inspected continuation successors; interruptions require inspection")
     execution.add_argument("--target", nargs=3, action="append", required=True, metavar=("TASK_ID", "PLAN_HASH", "JOURNAL_HASH"))
+    execution.add_argument("--max-seconds", type=int, help="Opt into a 1–3600 second monotonic budget for new target admissions; admitted targets may finish")
+    execution.add_argument("--priority", type=int, action="append", help="0–9, higher first; repeat once per target in input order, requires --max-seconds; omitted priorities default to zero")
     for command in ("show", "verify", "run", "recover", "cancel", "reconcile"):
         child = commands.add_parser(command)
         child.add_argument("task_id")
@@ -125,7 +127,7 @@ def main(argv=None):
         elif args.command == "prepare-restart":
             result = service.prepare_restart([dict(zip(("task_id","plan_hash","journal_hash"),source)) for source in args.source])
         elif args.command == "prepare-execution":
-            result = service.prepare_execution([dict(zip(("task_id","plan_hash","journal_hash"),target)) for target in args.target])
+            result = service.prepare_execution([dict(zip(("task_id","plan_hash","journal_hash"),target)) for target in args.target],priorities=args.priority,max_seconds=args.max_seconds)
         elif args.command == "prepare-retry":
             result = service.prepare_retry(args.task_id, args.expected_plan, args.expected_journal)
         elif args.command == "prepare-goal":

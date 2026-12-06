@@ -462,6 +462,53 @@ def validate(base):
     explicit = invoke("prepare-execution", "--target", last["task_id"], last["plan_hash"], last["journal_hash"])
     assert invoke("run", explicit["task_id"], "--expected-plan", explicit["plan_hash"])["status"] == "SUCCEEDED"
     assert len(invoke("verify", explicit["task_id"])["verification"]) == 1
+    # Exercise installed v2 ordering and a deterministic admission-budget stop.
+    # The admitted high-priority target completes; a fresh CLI only replays the
+    # budget receipt until the untouched target receives a new explicit preview.
+    def pending_successor():
+        leaves = [invoke("prepare-check", "Lumen", "--file", str(valid.relative_to(root))) for _ in range(2)]
+        steps = [value for t in leaves for value in ("--step", t["task_id"], t["plan_hash"])]
+        parent = invoke("prepare-sequence", "Lumen", "Respect the inspected queue schedule.", *steps, "--cancellable")
+        invoke("cancel", parent["task_id"], "--expected-plan", parent["plan_hash"])
+        assert invoke("run", parent["task_id"], "--expected-plan", parent["plan_hash"], expected_code=2)["status"] == "CANCELLED"
+        snapshot = invoke("show", parent["task_id"])
+        target = invoke("prepare-continuation", parent["task_id"], "--expected-plan", parent["plan_hash"],
+            "--expected-journal", snapshot["journal_hash"], "--claimed")
+        return invoke("show", target["task_id"])
+    targets = [pending_successor(), pending_successor()]
+    args = [value for t, priority in zip(targets, (0, 9)) for value in
+        ("--target", t["task_id"], t["plan_hash"], t["journal_hash"], "--priority", str(priority))]
+    scheduled = invoke("prepare-execution", *args, "--max-seconds", "1")
+    assert scheduled["plan"]["schema"] == "freya.execution-queue.v2"
+    assert [e["target"]["task_id"] for e in scheduled["plan"]["entries"]] == [targets[1]["task_id"], targets[0]["task_id"]]
+    from freya import queue_scheduling
+    original_clock = queue_scheduling._clock_ns
+    elapsed = [0]
+    def exhaust_after_completion(handle, event):
+        result = append_event(handle, event)
+        if event["plan_hash"] == scheduled["plan_hash"] and event["state"] == "STEP_SUCCEEDED":
+            elapsed[0] = 1_000_000_000
+        return result
+    queue_scheduling._clock_ns = lambda: elapsed[0]
+    TaskHandle.append_event = exhaust_after_completion
+    try:
+        stopped = local.run(scheduled["task_id"], scheduled["plan_hash"])
+    finally:
+        queue_scheduling._clock_ns = original_clock
+        TaskHandle.append_event = append_event
+    assert stopped["status"] == "BUDGET_EXHAUSTED" and stopped["recorded_elapsed_ns"] == 1_000_000_000
+    assert [t["task_id"] for t in stopped["completed"]] == [targets[1]["task_id"]]
+    assert invoke("show", targets[0]["task_id"])["status"] == "PREPARED"
+    assert invoke("show", targets[1]["task_id"])["status"] == "SUCCEEDED"
+    sealed = [history(t) for t in targets]
+    assert invoke("run", scheduled["task_id"], "--expected-plan", scheduled["plan_hash"], expected_code=2)["replayed"]
+    assert invoke("reconcile", scheduled["task_id"])["next_step"] == "INSPECT_UNTOUCHED_TARGETS_PREPARE_NEW_QUEUE"
+    assert sealed == [history(t) for t in targets]
+    last = invoke("show", targets[0]["task_id"])
+    new_queue = invoke("prepare-execution", "--target", last["task_id"], last["plan_hash"], last["journal_hash"],
+        "--priority", "9", "--max-seconds", "10")
+    assert invoke("run", new_queue["task_id"], "--expected-plan", new_queue["plan_hash"])["status"] == "SUCCEEDED"
+    assert len(invoke("verify", new_queue["task_id"])["verification"]) == 1
     assert before == fingerprint() and not (root / "Notion").exists()
     return {"schema": "freya.installed-task-sequence-validation.v1", "python": sys.version,
             "checks": results, "selections": selections, "sequences": sequences, "cancellation": "PASS_BEFORE_RUN", "continuation": "PASS_UNTOUCHED_SUFFIX", "source_and_database_unchanged": True,
@@ -474,6 +521,7 @@ def validate(base):
             "restart_coordination": "PASS_INTERRUPTED_PUBLICATION_SAME_CLAIM_NO_CHILD_ACTIONS_FRESH_CLI_RESUME",
             "claimed_continuation": "PASS_ORIGINAL_AND_V5_V6_NO_BACKFILL_SAME_CLAIM_FRESH_CLI_RESUME",
             "execution_queue": "PASS_FIXED_HASH_EXECUTION_INDEPENDENT_VERIFICATION_NO_INTERRUPTED_ADOPTION_EXPLICIT_UNTOUCHED_REQUEUE",
+            "queue_scheduling": "PASS_PRIORITY_BOUND_ELAPSED_STOP_VERIFIED_TARGET_FRESH_PROCESS_REPLAY_EXPLICIT_REQUEUE",
             "replacement_history_unchanged": True, "replacement_source_busy_refused": True,
             "repeated_continuation": "PASS_V5_TO_V6_LINEAGE", "restart_inspection": "PASS_READ_ONLY",
             "canonical_operations": 0, "model_calls": 0, "production_operations": 0}
