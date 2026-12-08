@@ -135,3 +135,11 @@ head and the ten-job CI matrix.
 Evidence: [validation record](/Users/yoboxo/freya_backups/queue_reporting_20261207/validation.json),
 [installed task trial](/Users/yoboxo/freya_backups/queue_reporting_20261207/installed-task.json)
 and [review quota result](/Users/yoboxo/freya_backups/queue_reporting_20261207/opencode-review.jsonl).
+
+## Repeated controller trial — 8 December 2026
+
+[Controller evaluation](controller-evaluation.md) uses these reports across repeated
+three-project temporary cycles. It verifies overlap accounting, partial coverage,
+historical freshness and completed targets without queue receipts while preserving
+stopped history. The trial report captures hashes before deleting its temporary
+artifacts; it is an evaluation record, not new execution or fresh-result authority.

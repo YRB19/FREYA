@@ -89,6 +89,49 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Repeated three-project controller evaluation (milestone-4 slice) — 8 December
+
+[Controller evaluation](controller-evaluation.md) adds an installed, offline
+command with 1–30 temporary cycles across three explicitly registered fixture
+projects. Each cycle scopes a model-selected JSON check and evidence brief,
+binds claimed continuations to priorities and observes normal execution,
+cancellation, admission-budget exhaustion, lost queue receipts or invalid JSON.
+Source changes between cycles must invalidate earlier result verification with
+the expected stale-source code. Independent checks, exact bindings and immutable
+history remain in force; only still-prepared targets enter an explicit new queue.
+
+The real OpenAI client and selection validators use a closed in-memory transport
+and explicit synthetic credential. Exact cost-ceiling admission and below-ceiling,
+retry-reserve and token-capacity rejection exercise existing per-request gates.
+Observed simulated cost/token counters remain separate from zero live requests
+and spending. Execution, verification, reporting and replay add no model calls.
+This does not add a durable shared planning budget across separate requests or
+provider invoice enforcement. Exported user-role decisions retain unverified
+metadata authority; the trial does not authenticate roles or establish project
+implementation facts.
+
+**2483 pytest tests pass**, including 37 evaluation regressions covering all five
+scenarios, the 30-cycle bound, real queue/reporting behavior under injected faults,
+closed transport, cost gates, observed counters, stale-error specificity, source,
+database and history preservation, cleanup, report privacy/limits and safe CLI
+output. A fresh installed 20-cycle trial observed 60 targets: 56 independently
+verified successes and four expected failed-child diagnostics. Four completed
+targets with lost queue receipts remained unadopted; 32 untouched targets ran only
+through explicit new queues. Forty cost and twenty token probes rejected before
+generation. Main/WAL database hashes, logical state and source bytes remained
+unchanged during controller work, and earlier task history remained unchanged
+across cycles. Eight standalone suites, all five installed flows, processing
+budgets and isolated release preparation pass. CI now runs all five scenarios in
+every supported Linux/macOS and Python 3.10–3.14 combination.
+
+No production activation, canonical operation, live credential use or production
+recovery rewrite occurred. This is a multi-cycle synthetic evaluation, not an
+unattended wall-clock production trial. Shared planning budgets, source-document
+maintenance, longer production evaluation and unattended execution remain open.
+
+Evidence: [validation record](/Users/yoboxo/freya_backups/controller_evaluation_20261208/validation.json)
+and [installed controller trial](/Users/yoboxo/freya_backups/controller_evaluation_20261208/installed-controller.json).
+
 ### Cross-project queue status and reporting (milestone-4 slice) — 7 December
 
 [Queue reports](queue-reporting.md) add read-only `report-queues --queue` for one
@@ -125,8 +168,9 @@ in fresh CLI processes, and preserves source/database fingerprints.
 OpenCode returned provider.quota (HTTP 429); local diff review and directly
 verified Git publication provide the roadmap fallback. No production activation,
 canonical operation, credential access or old recovery-history rewrite occurred.
-Longer three-project evaluation, cost budgets, discovery and unattended execution
-remain open.
+A [repeated synthetic three-project evaluation](controller-evaluation.md) is now
+available. Shared planning budgets, a longer production trial, discovery and
+unattended execution remain open.
 
 Evidence: [validation record](/Users/yoboxo/freya_backups/queue_reporting_20261207/validation.json)
 and [installed task trial](/Users/yoboxo/freya_backups/queue_reporting_20261207/installed-task.json).

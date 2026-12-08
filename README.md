@@ -1,5 +1,17 @@
 # FREYA - The autonomous AI
 
+## Repeated three-project controller evaluation — 8 December 2026
+
+[Controller evaluation](docs/controller-evaluation.md) runs bounded temporary
+cycles across three registered projects, exercising priorities, cancellation,
+admission budgets, lost receipts, explicit untouched-work queues and visible
+failures. The installed 20-cycle trial passed with 56 independently verified
+successes, four expected failures and unchanged prior history. Existing per-request
+model cost/token gates passed against a closed synthetic transport; live spending
+was zero. **2483 tests and eight standalone suites pass.** Production remains
+unchanged. A shared planning budget across separate requests is the next slice;
+a longer production trial remains open.
+
 ## Cross-project queue status and reporting — 7 December 2026
 
 [Queue reports](docs/queue-reporting.md) group historical progress from up to ten
@@ -8,7 +20,8 @@ priorities, recorded budgets and overlapping targets without accessing or runnin
 targets. Busy or invalid queues remain visible as partial coverage; freshness is
 NOT_CHECKED. **2446 tests and eight standalone suites pass**, including 101 new
 cases and a fresh-process mixed-state/overlap/partial-report trial. Production
-remains unchanged. A longer three-project evaluation and cost budgets remain open.
+remains unchanged. A [repeated synthetic controller evaluation](docs/controller-evaluation.md)
+is now available; shared planning budgets and a longer production trial remain open.
 
 ## Queue priorities and elapsed admission budgets — 6 December 2026
 

@@ -136,3 +136,13 @@ These are local warm-cache measurements, not a service-level guarantee.
 The production daemon was not redeployed. Canonical notes and recovery history
 were not touched. Longer trials, larger project catalogs and future controller
 model/action budgets remain open.
+
+## Controller trials — 8 December 2026
+
+The separate [controller evaluation](controller-evaluation.md) now exercises
+1–30 cycles across three temporary registered projects, including queue priorities,
+stops, explicit requeue, historical reports and independent result checks. It also
+validates existing per-request OpenAI cost/token gates through a closed synthetic
+transport. Those simulated cost estimates are separate from zero live spending;
+there is no shared planning-spend ledger or invoice guarantee. This trial adds no
+new settlement/retrieval latency guarantees or production scheduling authority.
