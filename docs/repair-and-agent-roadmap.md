@@ -89,6 +89,37 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Shared planning reservations (milestone-4 slice) — 9 December
+
+[Planning budgets](planning-budgets.md) introduce explicit, private, vault-bound
+USD/request caps shared by participating model asks across projects and processes.
+Both providers reserve the full configured input/output token ceilings, including
+retry capacity, before any token-count or generation request. Exact rational
+arithmetic rounds upward to integer nanodollars. Existing per-request gates and
+task/queue schemas remain unchanged. The opt-in `--budget-dir` is supported by
+project reasoning and the three model-backed task preparation commands.
+
+**2557 pytest tests pass**, including 74 new reservation regressions. The fresh
+installed three-project trial keeps an ambiguous timeout charged and rejects an
+exhausted fourth ask before token counting. Six competing processes admit exactly
+two requests into a two-slot ledger. Eight standalone suites, all six installed
+flows, processing budgets and isolated release preparation pass. OpenCode returned
+provider.quota (HTTP 429); the recorded local diff review and directly verified
+Git publication provide the roadmap fallback.
+
+Evidence: [validation record](/Users/yoboxo/freya_backups/planning_budget_20261209/validation.json)
+and [installed budget trial](/Users/yoboxo/freya_backups/planning_budget_20261209/installed-budget-final.json).
+
+Durable append-only reservations and head checkpoints are validated under a
+process lease. Failed/ambiguous calls retain the entire reserve; partial writes,
+truncated history, unsafe entries and checkpoint mismatches prevent further
+admission. There is no reset, refill, automatic repair, refund or settlement.
+Inspection and offline/execution flows create no reservations. The local ledger
+does not enforce provider invoices, current pricing, external calls or independent
+ledgers. No production activation, canonical operation, credential access or
+recovery rewrite is part of this slice. Reviewed source-document maintenance,
+longer production evaluation and unattended execution remain open.
+
 ### Repeated three-project controller evaluation (milestone-4 slice) — 8 December
 
 [Controller evaluation](controller-evaluation.md) adds an installed, offline
@@ -126,8 +157,9 @@ every supported Linux/macOS and Python 3.10–3.14 combination.
 
 No production activation, canonical operation, live credential use or production
 recovery rewrite occurred. This is a multi-cycle synthetic evaluation, not an
-unattended wall-clock production trial. Shared planning budgets, source-document
-maintenance, longer production evaluation and unattended execution remain open.
+unattended wall-clock production trial. Optional [shared planning reservations](planning-budgets.md)
+are now available; source-document maintenance, longer production evaluation and
+unattended execution remain open.
 
 Evidence: [validation record](/Users/yoboxo/freya_backups/controller_evaluation_20261208/validation.json)
 and [installed controller trial](/Users/yoboxo/freya_backups/controller_evaluation_20261208/installed-controller.json).

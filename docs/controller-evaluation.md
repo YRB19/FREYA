@@ -112,7 +112,9 @@ verification, reporting and terminal replay must add no model calls. A token-cou
 request is a separate simulated request, not a generation. These checks validate
 existing per-request gates; they do not create a shared spending ledger across
 independent asks, prevent external account spending or guarantee provider invoices.
-A durable aggregate planning budget remains the next cost-control slice.
+Optional [durable shared planning reservations](planning-budgets.md) are now
+available separately. This historical evaluation continues to exercise the
+per-request gates without a shared ledger.
 
 Cycle timings use the real performance clock and describe this bounded temporary
 workload. They are not latency guarantees or a wall-clock unattended trial. The

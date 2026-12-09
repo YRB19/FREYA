@@ -97,12 +97,21 @@ class ProviderHTTPClient:
     def _headers(self):
         return {"Content-Type": "application/json"}
 
-    def __init__(self, config, *, api_key=None):
+    def __init__(self, config, *, api_key=None, budget=None):
         if not isinstance(config, self.config_class):
             raise ReasoningError("configuration does not match the selected provider")
         self.config = config
+        if budget is not None:
+            from .planning_budget import PlanningBudget
+            if not isinstance(budget, PlanningBudget):
+                raise ReasoningError('invalid shared planning budget')
+        self.budget = budget
         self._key = api_key if api_key is not None else load_api_key(self.key_prefix)
         self._http = urllib.request.build_opener(_NoRedirect())
+
+    def _reserve_budget(self):
+        if self.budget is not None:
+            self.budget.reserve(self.config, self.key_prefix)
 
     def _post(self, suffix, payload, deadline):
         body = json.dumps(payload, ensure_ascii=False).encode()

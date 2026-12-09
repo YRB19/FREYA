@@ -26,6 +26,7 @@ class ClaudeClient(ProviderHTTPClient):
                 "anthropic-version": "2023-06-01"}
 
     def complete(self, system, message, schema):
+        self._reserve_budget()
         start = time.monotonic()
         deadline = start + self.config.timeout_seconds
         payload = {"model": self.config.model, "system": system,

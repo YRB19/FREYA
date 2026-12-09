@@ -1,5 +1,9 @@
 # Bounded goal-to-task selection
 
+Model-backed selection can opt into [shared planning reservations](planning-budgets.md)
+with `prepare-goal --ask --budget-dir`. Brief drafting and sequence ordering
+support the same option. Execution and old model receipt schemas remain unchanged.
+
 [Bounded task sequences](task-sequences.md) can now compose two or three inspected
 prepared tasks in an explicit operator order, preserving their existing contracts.
 

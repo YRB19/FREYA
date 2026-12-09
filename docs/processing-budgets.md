@@ -146,3 +146,11 @@ validates existing per-request OpenAI cost/token gates through a closed syntheti
 transport. Those simulated cost estimates are separate from zero live spending;
 there is no shared planning-spend ledger or invoice guarantee. This trial adds no
 new settlement/retrieval latency guarantees or production scheduling authority.
+
+## Shared planning reservations — 9 December 2026
+
+Optional [planning budgets](planning-budgets.md) now reserve a durable shared
+USD/request ceiling before participating provider calls. These conservative local
+reservations are separate from performance measurements and queue elapsed-time
+admission limits. Failed calls retain their full configured token/retry reserve;
+invoice enforcement and automatic settlement remain outside FREYA.

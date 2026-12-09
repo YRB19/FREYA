@@ -44,6 +44,12 @@ during a model call. Canonical state and review freshness remain NOT_CHECKED.
 
 ## Local credentials and budgets
 
+For an optional cap across separate asks, initialize a
+[shared planning budget](planning-budgets.md) and pass its `--budget-dir` with
+`--ask`. Both explicitly selected providers reserve before token counting;
+failed calls retain their full reserve. This supplements the per-request limits
+below. Preview/no-evidence answers do not open or reserve the ledger.
+
 Set `OPENAI_API_KEY` through local secret configuration, or set
 `OPENAI_API_KEY_FILE` to a raw key file **outside the checkout and vault**.
 The key file must be a regular file, not a symlink, at most 4096 bytes, and have

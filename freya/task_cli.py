@@ -14,7 +14,7 @@ from .task_tools import TaskError
 from .task_runner import TaskRunner
 
 
-def _client(path):
+def _client(path, budget_dir=None, vault=None):
     if path is None:
         raise TaskError("ASK_REQUIRES_MODEL_CONFIG")
     try:
@@ -25,7 +25,17 @@ def _client(path):
         config = OpenAIConfig(**json.loads(raw))
     except (OSError, ValueError, TypeError, RecursionError):
         raise TaskError("INVALID_OPENAI_MODEL_CONFIG") from None
-    return OpenAIClient(config)
+    kwargs = {}
+    if budget_dir is not None:
+        from .planning_budget import PlanningBudget
+        kwargs['budget'] = PlanningBudget(budget_dir, vault)
+    return OpenAIClient(config, **kwargs)
+
+
+def _configured_client(args):
+    if args.budget_dir is None:
+        return _client(args.config)
+    return _client(args.config, args.budget_dir, args.vault_root)
 
 
 def main(argv=None):
@@ -41,6 +51,7 @@ def main(argv=None):
     prepare.add_argument("--limit", type=int, default=20)
     prepare.add_argument("--ask", action="store_true", help="Explicitly draft with OpenAI; source excerpts are the offline default")
     prepare.add_argument("--config", type=Path)
+    prepare.add_argument("--budget-dir", type=Path, help="Initialized shared planning ledger; opt-in with --ask")
     check = commands.add_parser("prepare-check", help="Preview a fixed JSON check of explicitly registered repository files")
     check.add_argument("project")
     check.add_argument("--file", action="append", required=True, dest="files", help="Vault-relative JSON path (repeatable)")
@@ -65,12 +76,14 @@ def main(argv=None):
     choice.add_argument("--select", choices=("brief", "json-check", "github-check"), help="Choose an allowed capability without a model")
     choice.add_argument("--ask", action="store_true", help="Opt in to bounded OpenAI capability selection")
     goal.add_argument("--config", type=Path)
+    goal.add_argument("--budget-dir", type=Path, help="Initialized shared planning ledger; opt-in with --ask")
     sequence = commands.add_parser("prepare-sequence", help="Preview two or three ordered prepared tasks at their exact inspected hashes")
     sequence.add_argument("project")
     sequence.add_argument("goal")
     sequence.add_argument("--step", nargs=2, action="append", required=True, metavar=("TASK_ID", "PLAN_HASH"))
     sequence.add_argument("--ask", action="store_true", help="Opt into one bounded OpenAI proposal of candidate order")
     sequence.add_argument("--config", type=Path)
+    sequence.add_argument("--budget-dir", type=Path, help="Initialized shared planning ledger; opt-in with --ask")
     sequence.add_argument("--cancellable", action="store_true", help="Enable cooperative cancellation between child admissions")
     continuation = commands.add_parser("prepare-continuation", help="Verify stopped sequence prefix and preview untouched suffix")
     continuation.add_argument("task_id")
@@ -112,7 +125,7 @@ def main(argv=None):
                              create_workspace=args.command in {"prepare", "prepare-check", "prepare-goal", "prepare-github", "prepare-sequence", "prepare-continuation", "prepare-retry", "prepare-replacement", "prepare-restart", "prepare-execution"})
         if args.command == "prepare":
             result = service.prepare(args.project, args.goal, args.query, limit=args.limit,
-                                     client_factory=(lambda: _client(args.config)) if args.ask else None)
+                                     client_factory=(lambda: _configured_client(args)) if args.ask else None)
         elif args.command == "prepare-check":
             result = service.prepare_check(args.project, args.files)
         elif args.command == "prepare-github":
@@ -120,7 +133,7 @@ def main(argv=None):
         elif args.command == "prepare-sequence":
             result = service.prepare_sequence(args.project, args.goal,
                 [{"task_id": child, "plan_hash": digest} for child, digest in args.step],
-                client_factory=(lambda: _client(args.config)) if args.ask else None, cancellable=args.cancellable)
+                client_factory=(lambda: _configured_client(args)) if args.ask else None, cancellable=args.cancellable)
         elif args.command == "prepare-continuation":
             result = service.prepare_continuation(args.task_id, args.expected_plan, args.expected_journal, repeatable=args.repeatable, replacement_aware=args.replacement_aware, continued_replacement=args.continued_replacement, claimed=args.claimed)
         elif args.command == "prepare-replacement":
@@ -137,7 +150,7 @@ def main(argv=None):
             result = service.prepare_goal(args.project, args.goal, args.allowed, query=args.query, paths=args.files,
                                          github=github_scope if any(v is not None for v in github_scope.values()) else None,
                                          limit=args.limit, select=args.select,
-                                         client_factory=(lambda: _client(args.config)) if args.ask else None)
+                                         client_factory=(lambda: _configured_client(args)) if args.ask else None)
         elif args.command == "report-queues":
             result = service.report_queues(args.queues)
         elif args.command == "show":

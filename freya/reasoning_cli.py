@@ -28,6 +28,7 @@ def main(argv=None):
                         help="Explicit provider; defaults to OpenAI. No automatic fallback")
     parser.add_argument("--ask", action="store_true", help="Send the redacted verified packet to the selected provider; preview is the default")
     parser.add_argument("--config", type=Path, help="JSON model, rates and limits; required with --ask")
+    parser.add_argument("--budget-dir", type=Path, help="Explicit initialized shared planning ledger; opt-in with --ask")
     parser.add_argument("--preferences-dir", type=Path, help="Explicit private presentation store; read-only snapshot, no action authority")
     args = parser.parse_args(argv)
     try:
@@ -53,7 +54,11 @@ def main(argv=None):
             except (OSError, ValueError, TypeError, RecursionError):
                 raise ReasoningError("invalid provider config; provide matching model, positive token rates/cost ceiling and bounded limits") from None
             client_type = OpenAIClient if args.provider == "openai" else ClaudeClient
-            result = answer(packet, client_type(config))
+            kwargs = {}
+            if args.budget_dir is not None:
+                from .planning_budget import PlanningBudget
+                kwargs['budget'] = PlanningBudget(args.budget_dir, args.vault_root)
+            result = answer(packet, client_type(config, **kwargs))
         print(json.dumps(result, indent=2))
         return 0
     except (ContextError, ProjectError, ReasoningError, PreferenceError, TaskError) as exc:

@@ -1,5 +1,18 @@
 # FREYA - The autonomous AI
 
+## Shared planning reservations — 9 December 2026
+
+[Planning budgets](docs/planning-budgets.md) add an optional shared USD/request
+ceiling across model-backed asks, projects and restarts. Both providers durably
+reserve configured token ceilings and retries before token counting. Failed or
+interrupted calls retain their reservations. A private, vault-bound journal and
+checkpoint fail closed on uncertain or invalid state. Existing per-request
+limits remain in force; this is local reservation accounting, not provider
+invoice enforcement. **2557 tests and eight standalone suites pass**, alongside
+a three-project installed trial and six-process admission test. Production remains
+unchanged. Reviewed source-document maintenance and a longer production trial
+remain open.
+
 ## Repeated three-project controller evaluation — 8 December 2026
 
 [Controller evaluation](docs/controller-evaluation.md) runs bounded temporary
@@ -9,8 +22,8 @@ failures. The installed 20-cycle trial passed with 56 independently verified
 successes, four expected failures and unchanged prior history. Existing per-request
 model cost/token gates passed against a closed synthetic transport; live spending
 was zero. **2483 tests and eight standalone suites pass.** Production remains
-unchanged. A shared planning budget across separate requests is the next slice;
-a longer production trial remains open.
+unchanged. Optional [shared planning reservations](docs/planning-budgets.md) are
+now available; a longer production trial remains open.
 
 ## Cross-project queue status and reporting — 7 December 2026
 
