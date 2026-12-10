@@ -87,6 +87,25 @@ The original goal is an assistant that understands a natural-language goal, find
 
 With focused development and working model/chat access, a useful project-assistant pilot may take roughly 1–2 weeks after the core repairs; a bounded autopilot may take another 4–8 weeks. A broad laptop-and-internet JARVIS remains a multi-month effort. These are planning ranges, not delivery commitments; revise them after the repair batches and first end-to-end demonstration.
 
+## Next product milestone: a second brain for a new project
+
+The operator selected this milestone on 11 December 2026: create a project and
+code while FREYA maintains fresh context, provides source-linked opinions,
+remembers explicit decisions and prepares useful documentation updates. Follow
+[the second brain implementation plan](second-brain-workflow.md). The first slice
+uses an explicit project folder and private session, fresh bounded source reads,
+operator notes, opt-in advice and review-only documentation drafts. Production
+data, catalog, canonical permissions and services remain untouched.
+
+Success requires a real end-to-end coding session, independently checked context
+freshness and useful documentation, with restart and change handling. First
+validate the workflow on disposable projects; then select a real pilot. Exact
+reviewed documentation application and proactive/conversational integration are
+later stages. This is the immediate product priority across milestones 1–4;
+broader laptop/web/app capabilities remain milestone 5 work. Existing source
+association acceptance, FMDS provenance and cache cleanup remain separate work
+and must not silently alter production during this implementation.
+
 ## Progress record
 
 ### FREYA/ProfileOS source-association inspection — 11 December
