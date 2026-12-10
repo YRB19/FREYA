@@ -32,8 +32,9 @@ IGNORE_FILE_SUFFIXES = {
     ".pyc", ".pyo", ".o", ".so", ".dylib", ".dll", ".exe", ".class",
     ".log",  # build logs are noise unless explicitly promoted; see classify()
     ".lock",  # package-lock.json etc handled separately (dependency, not noise)
-    ".DS_Store",
 }
+
+METADATA_FILE_NAMES = {".DS_Store"}
 
 SECRET_FILE_NAMES = {".env", ".env.local", ".env.production", "credentials.json", "id_rsa", "id_ed25519"}
 
@@ -80,6 +81,10 @@ def classify(path: Path) -> Classification:
     if any(p in IGNORE_DIR_NAMES for p in parts):
         return Classification("cache_or_vendor", True, False, False,
                                "path contains an ignored directory segment")
+
+    if name in METADATA_FILE_NAMES:
+        return Classification("generated_or_binary", True, False, False,
+                               "filename is filesystem metadata; never ingested")
 
     if name in SECRET_FILE_NAMES or name.startswith(".env"):
         return Classification("secret_bearing", True, False, False,

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from .classifier import redact_for_extraction
+from .classifier import METADATA_FILE_NAMES, classify, redact_for_extraction
 from .conversations import is_conversation_path, PARSER_VERSION
 from .knowledge_extractor import EXTRACTOR_VERSION
 from .projects import ProjectCatalog, ProjectError, confined_path
@@ -23,6 +23,20 @@ MAX_ITEMS = 20000
 MAX_SOURCE_BYTES = 500000
 MAX_VERIFY_BYTES = 5000000
 KINDS = {"fact", "candidate", "chat", "operator_statement"}
+
+
+def _extraction_eligibility(path):
+    """Current filename rules only: no source read, cache trust or authority."""
+    path = Path(path)
+    if path.name in METADATA_FILE_NAMES:
+        return "SOURCE_METADATA"
+    classification = classify(path)
+    if classification.ignorable:
+        return "SOURCE_IGNORED"
+    if (is_conversation_path(str(path)) or classification.category in {
+            "source_code", "documentation", "project_specification", "configuration"}):
+        return "SUPPORTED_FORMAT"
+    return "UNSUPPORTED_EXTRACTION_FORMAT"
 
 
 class ProjectContext:
@@ -71,7 +85,11 @@ class ProjectContext:
                 issues.append("EXTRACTION_HASH_MISMATCH")
             if item["processing_registry_hash"] != catalog.hash:
                 issues.append("CATALOG_CHANGED")
+            eligibility = _extraction_eligibility(item["path"])
+            if eligibility != "SUPPORTED_FORMAT":
+                issues.append(eligibility)
             sources.append({**item, "source_kind": binding[1]["kind"] if binding else "unregistered",
+                            "extraction_eligibility": eligibility,
                             "issues": sorted(set(issues)), "source_freshness": "NOT_CHECKED"})
         if len(sources) > MAX_PROJECT_SOURCES:
             raise ContextError("project exceeds the 1000-source retrieval budget")

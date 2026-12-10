@@ -90,7 +90,8 @@ and [installed correction probe](/Users/yoboxo/freya_backups/read_only_shadow_20
 
 The subsequent [source ownership and extraction eligibility
 review](source-eligibility-review.md) records all seven files and defines proposed
-legacy metadata/PDF presentation. Runtime eligibility diagnostics and exact Finder
-noise matching remain open. Keep production registration, ingestion and review
+legacy metadata/PDF presentation. The subsequent [diagnostics
+change](source-eligibility-diagnostics.md) implements format eligibility and exact
+Finder noise matching. Keep production registration, ingestion and review
 decisions unchanged until explicitly reviewed.
 Document writes, execution reliability and a longer unattended trial remain open.

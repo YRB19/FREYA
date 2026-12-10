@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Finder metadata exclusion and format diagnostics — 10 December 2026
+
+[Eligibility diagnostics](docs/source-eligibility-diagnostics.md) exclude exact
+`.DS_Store` files before pipeline scanning/extraction and add separate metadata,
+ignored-path and unsupported-format reasons to read-only context. Legacy rows,
+counts, history and hash checks remain intact. A fresh installed comparison
+preserves exact three-project search results, database main/WAL bytes, 106 sources,
+three canonical notes and 3117 recovery files. **2674 tests and eight standalone
+suites pass**, with fresh-install and installed-flow validation. Production remains
+unchanged.
+
 ## Source ownership and extraction eligibility — 10 December 2026
 
 [Source review](docs/source-eligibility-review.md) accounts for all seven uncached
@@ -8,7 +19,9 @@ draft. Ambiguous ownership blocks extraction; project mentions do not establish
 ownership. The review also identifies the Finder filename-rule gap and unsupported
 PDF/JSON parsing. Database main/WAL bytes, 106 sources and three canonical notes
 matched during inspection. This documentation-only review makes no production
-changes. Next are metadata exclusion and separate eligibility diagnostics.
+changes. The subsequent [diagnostics change](docs/source-eligibility-diagnostics.md)
+implements metadata exclusion and separate format diagnostics. Source associations
+remain pending independent inspection.
 
 ## Read-only existing-project evaluation — 10 December 2026
 

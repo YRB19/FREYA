@@ -89,6 +89,29 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Finder metadata exclusion and format diagnostics — 10 December
+
+[Eligibility diagnostics](source-eligibility-diagnostics.md) fix exact `.DS_Store`
+basename exclusion before pipeline content scanning/extraction. Read-only context
+adds current filename-based `extraction_eligibility`, excludes metadata, ignored
+paths and unsupported formats from every evidence kind, and retains raw rows,
+counts, cached classification/status, plan/review history and existing hash checks.
+Native conversation JSON retains its separate validation; generic JSON, PDF and
+ZIP remain unsupported. No migration, extraction refresh or source association
+is part of this change.
+
+A fresh installed comparison preserves exact search results and inventory totals
+across UsageOS, ResearchOS and StudioOS while identifying two metadata records
+and 47 unsupported formats. Database main/WAL bytes, 106 sources, three canonical
+notes and 3117 recovery files matched over that comparison window. No production
+write or service activation occurred. All **2674 tests**, eight standalone suites,
+fresh-install checks, seven installed flows, processing budgets and isolated
+release preparation pass. Next is independently inspected
+FREYA/ProfileOS source-association preparation; FMDS remains pending provenance
+and planning review. OpenCode review returned `provider.quota` (HTTP 429); recorded
+local review and directly verified Git publication provide the roadmap fallback.
+Cache cleanup and longer unattended trials remain open.
+
 ### Source ownership and extraction eligibility review — 10 December
 
 [Source review](source-eligibility-review.md) inspected all seven uncached files
@@ -103,9 +126,9 @@ the verification limit. Finder `.DS_Store` misses the intended suffix noise rule
 Database main/WAL bytes, 106 sources and three canonical notes matched across the
 inspection window. No association, ingestion, cache, review or service change
 occurred. The review defines desired metadata/unsupported-format presentation;
-those runtime changes remain open. Next is exact Finder-basename exclusion and
-separate read-only eligibility diagnostics, followed by independently inspected
-FREYA/ProfileOS associations. FMDS remains pending provenance/planning review.
+the subsequent [diagnostics change](source-eligibility-diagnostics.md) implements
+that presentation and exact Finder-basename exclusion. Independently inspected
+FREYA/ProfileOS associations remain next. FMDS remains pending provenance/planning review.
 The review does not authorize production cache cleanup or close milestone 4.
 
 ### Read-only existing-project shadow evaluation — 10 December

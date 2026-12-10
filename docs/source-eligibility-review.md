@@ -119,11 +119,11 @@ Private machine-local evidence, separate from this checkout:
 and [retained inspection harness](/Users/yoboxo/freya_backups/source_eligibility_20261210/review.py).
 They require access to this operator's machine.
 
-The ownership/eligibility review is complete. Next, implement and test exact
-Finder-basename exclusion and separate read-only eligibility diagnostics for
-legacy metadata and unsupported formats. Validate those changes in fixtures and
-a separately installed read-only comparison; preserve database history and source
-bytes. This is necessary before a production cache-cleanup proposal.
+The ownership/eligibility review is complete. The subsequent
+[eligibility diagnostics change](source-eligibility-diagnostics.md) implements
+exact Finder-basename exclusion and separate read-only format diagnostics,
+validated in fixtures and an installed read-only comparison. Production history
+and source bytes remain intact. Production cache cleanup is still separate work.
 
 Separately, prepare exact, independently inspected source-association proposals
 for the four FREYA audit files and two ProfileOS exports, with explicit canonical

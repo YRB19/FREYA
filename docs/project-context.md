@@ -65,6 +65,25 @@ probe or verification-byte charge. This means there is no extraction snapshot to
 compare; it establishes neither current file availability nor a disk change.
 Such records remain excluded from verified evidence search.
 
+Each overview row also reports `extraction_eligibility` from current filename
+rules, independently of its cached classification and hash freshness:
+
+| Eligibility | Meaning |
+| --- | --- |
+| `SUPPORTED_FORMAT` | A supported prose, code or configuration filename, or native `.freya-chat.json`. This does not validate file bytes, speaker metadata, ownership or claims. |
+| `SOURCE_METADATA` | Exact `.DS_Store` basename; Finder metadata is excluded from evidence. Lookalike filenames follow their ordinary rules. |
+| `SOURCE_IGNORED` | Current classifier rules ignore this path, such as a secret filename or vendor directory. |
+| `UNSUPPORTED_EXTRACTION_FORMAT` | No fact parser for this filename, including PDF, generic JSON and ZIP. Native conversation JSON retains its separate cache/schema checks. |
+
+Ineligible rows remain in overview, raw totals and recorded-status counts. Their
+eligibility reason appears in `issues` and in search's `excluded_sources`; no
+evidence kind can use their legacy cached claims. Historical rows, hashes, plans
+and review records are not rewritten. Optional source verification retains its
+existing reads and byte charges: a metadata hash can be `SOURCE_MATCH`, and a PDF
+can report both `UNSUPPORTED_EXTRACTION_FORMAT` and `SOURCE_TOO_LARGE`. Missing
+snapshots still report `SNAPSHOT_UNAVAILABLE` without a source probe. Format
+diagnostics alone do not establish availability, change or successful extraction.
+
 Source verification does **not** validate canonical snapshots, approval freshness, graph
 state or the continuing applicability of a recorded operator statement. Review
 and canonical freshness remain `NOT_CHECKED`. Use [live review status](review-workflow.md)
