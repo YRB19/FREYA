@@ -89,6 +89,25 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Source ownership and extraction eligibility review — 10 December
+
+[Source review](source-eligibility-review.md) inspected all seven uncached files
+and the three legacy metadata/PDF records without production writes. The seven
+files are readable and match their discovery hashes; ambiguous entity resolution
+stops the pipeline before extraction. Four are FREYA audit artifacts, two are
+ProfileOS exports and one is an FMDS planning draft. Their eleven trial-inventory
+appearances are incidental mentions, not accepted ownership or current facts.
+Generic result JSON has no fact parser; the PDF has no text parser and exceeds
+the verification limit. Finder `.DS_Store` misses the intended suffix noise rule.
+
+Database main/WAL bytes, 106 sources and three canonical notes matched across the
+inspection window. No association, ingestion, cache, review or service change
+occurred. The review defines desired metadata/unsupported-format presentation;
+those runtime changes remain open. Next is exact Finder-basename exclusion and
+separate read-only eligibility diagnostics, followed by independently inspected
+FREYA/ProfileOS associations. FMDS remains pending provenance/planning review.
+The review does not authorize production cache cleanup or close milestone 4.
+
 ### Read-only existing-project shadow evaluation — 10 December
 
 [Shadow evaluation](shadow-evaluation.md) observed UsageOS, ResearchOS and StudioOS
@@ -106,8 +125,9 @@ claiming a disk change, without reading those sources or granting evidence
 authority. A fresh installed comparison preserves exact result hashes and totals.
 The 20 candidate/one historical-fact literal-query hits do not establish current
 implementation. All inventory entries still require review; no explicit source
-associations were accepted. Next is an ownership/extraction-eligibility review,
-not production cache changes or unattended action. Longer maintenance trials and
+associations were accepted. The later [ownership/extraction-eligibility
+review](source-eligibility-review.md) records the seven files and remaining
+diagnostic work. Longer maintenance trials and
 milestone 4 remain open. The [private machine-local evidence](/Users/yoboxo/freya_backups/read_only_shadow_20261210/validation.json)
 requires access to this operator's machine and is separate from the checkout.
 

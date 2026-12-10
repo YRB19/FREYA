@@ -1,5 +1,15 @@
 # FREYA - The autonomous AI
 
+## Source ownership and extraction eligibility — 10 December 2026
+
+[Source review](docs/source-eligibility-review.md) accounts for all seven uncached
+files: four FREYA audit artifacts, two ProfileOS exports and an FMDS planning
+draft. Ambiguous ownership blocks extraction; project mentions do not establish
+ownership. The review also identifies the Finder filename-rule gap and unsupported
+PDF/JSON parsing. Database main/WAL bytes, 106 sources and three canonical notes
+matched during inspection. This documentation-only review makes no production
+changes. Next are metadata exclusion and separate eligibility diagnostics.
+
 ## Read-only existing-project evaluation — 10 December 2026
 
 [Shadow evaluation](docs/shadow-evaluation.md) passed 33 observations over five
@@ -8,8 +18,9 @@ measured trial window matched database main/WAL bytes, 106 source files and thre
 canonical notes; later database activity is recorded separately. It exposed seven files with missing
 extraction snapshots; verified retrieval now reports `SNAPSHOT_UNAVAILABLE`
 without claiming a disk change. Evidence stays excluded; the observer and
-correction probe perform no project-data writes. Source ownership and extraction
-eligibility still need review.
+correction probe perform no project-data writes. The later
+[source review](docs/source-eligibility-review.md) records ownership recommendations
+and extraction gaps; production source associations remain unaccepted.
 
 ## Reviewed source-document maintenance — 10 December 2026
 

@@ -88,7 +88,9 @@ Evidence: [trial and validation records](/Users/yoboxo/freya_backups/read_only_s
 [original trial](/Users/yoboxo/freya_backups/read_only_shadow_20261210/trial.json),
 and [installed correction probe](/Users/yoboxo/freya_backups/read_only_shadow_20261210/corrected-probe.json).
 
-Next: review source ownership and extraction eligibility for the seven uncached
-files, and define how legacy metadata/PDF records should appear. Keep production
-registration, ingestion and review decisions unchanged until explicitly reviewed.
+The subsequent [source ownership and extraction eligibility
+review](source-eligibility-review.md) records all seven files and defines proposed
+legacy metadata/PDF presentation. Runtime eligibility diagnostics and exact Finder
+noise matching remain open. Keep production registration, ingestion and review
+decisions unchanged until explicitly reviewed.
 Document writes, execution reliability and a longer unattended trial remain open.
