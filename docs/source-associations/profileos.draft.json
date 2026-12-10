@@ -1,0 +1,17 @@
+{
+  "name": "ProfileOS",
+  "canonical_path": "Notion/ProfileOS/ProfileOS.md",
+  "aliases": [],
+  "sources": [
+    {
+      "kind": "chat",
+      "path": "Claude Data/ProfileOS/Claude-GitHub README draft-20261116-1143.md",
+      "scope": "file"
+    },
+    {
+      "kind": "chat",
+      "path": "Claude Data/ProfileOS/Improve GitHub Profile.md",
+      "scope": "file"
+    }
+  ]
+}

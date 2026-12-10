@@ -125,10 +125,11 @@ exact Finder-basename exclusion and separate read-only format diagnostics,
 validated in fixtures and an installed read-only comparison. Production history
 and source bytes remain intact. Production cache cleanup is still separate work.
 
-Separately, prepare exact, independently inspected source-association proposals
-for the four FREYA audit files and two ProfileOS exports, with explicit canonical
-targets chosen by the operator. Preserve the distinction between the FREYA audit
-documents and supplemental code/JSON artifacts; do not give them broad ownership
+The subsequent [association review](source-association-review.md) records exact,
+independently inspected drafts for the four FREYA audit files and two ProfileOS
+exports, with explicit canonical targets chosen by the operator. Preserve the
+distinction between the FREYA audit documents and supplemental code/JSON
+artifacts; do not give them broad ownership
 of the mentioned projects. Keep FMDS pending provenance and planning review.
 Source-association acceptance, any subsequent ingestion/re-extraction and any
 evidence decisions remain separate reviewed actions. This report grants none of

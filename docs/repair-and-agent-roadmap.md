@@ -89,6 +89,29 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### FREYA/ProfileOS source-association inspection — 11 December
+
+[Association review](source-association-review.md) records exact, alias-free
+manifests for four FREYA document/artifact files and two ProfileOS chat exports.
+The operator selected absent targets `Notion/FREYA/FREYA.md` and
+`Notion/ProfileOS/ProfileOS.md`. Independent checks preserve file boundaries,
+source hashes, supplemental artifact roles and unverified speaker authority.
+Private preparation leaves non-request tables intact. Disposable acceptance
+refuses the stale second request; re-preparation is required. All 392 copied
+historical plan payloads remain intact but fail the changed-catalog check, and
+all five simulated project inventories exclude catalog-stale cached evidence.
+Separate synthetic clarified APPENDs remain blocked by new-project write scope.
+
+Database main/WAL bytes, 106 sources, three canonical notes and 3117 recovery
+files matched within the guarded inspection window; both targets remain absent.
+All **2674 tests and eight standalone suites pass**. No production request,
+registration, reprocessing, canonical/recovery write or activation occurred.
+Next is coordinated registration and bounded reprocessing review, including
+fresh source hashes, request sequencing and global cache/plan invalidation.
+Production acceptance remains separate; FMDS, cache cleanup and longer trials
+remain open. OpenCode review returned `provider.quota` (HTTP 429); the roadmap
+fallback uses recorded local review and directly verified Git publication.
+
 ### Finder metadata exclusion and format diagnostics — 10 December
 
 [Eligibility diagnostics](source-eligibility-diagnostics.md) fix exact `.DS_Store`
@@ -106,9 +129,11 @@ and 47 unsupported formats. Database main/WAL bytes, 106 sources, three canonica
 notes and 3117 recovery files matched over that comparison window. No production
 write or service activation occurred. All **2674 tests**, eight standalone suites,
 fresh-install checks, seven installed flows, processing budgets and isolated
-release preparation pass. Next is independently inspected
-FREYA/ProfileOS source-association preparation; FMDS remains pending provenance
-and planning review. OpenCode review returned `provider.quota` (HTTP 429); recorded
+release preparation pass. The later
+[association review](source-association-review.md) records independently inspected
+FREYA/ProfileOS drafts; production acceptance remains separate. FMDS remains
+pending provenance and planning review. OpenCode review returned `provider.quota`
+(HTTP 429); recorded
 local review and directly verified Git publication provide the roadmap fallback.
 Cache cleanup and longer unattended trials remain open.
 

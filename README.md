@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## FREYA/ProfileOS association drafts inspected — 11 December 2026
+
+[Association review](docs/source-association-review.md) validates four FREYA
+file associations and two ProfileOS chat associations with the selected absent
+canonical targets. Exact scopes preserve source-authority boundaries. Private
+simulation exposes global cache/plan invalidation and the need to reprepare the
+second request after the first acceptance. **2674 tests and eight standalone
+suites pass**; measured production database/source/canonical/recovery hashes
+match. No production request, registration, reprocessing or activation occurred.
+Next is a coordinated registration and bounded reprocessing review.
+
 ## Finder metadata exclusion and format diagnostics — 10 December 2026
 
 [Eligibility diagnostics](docs/source-eligibility-diagnostics.md) exclude exact
@@ -20,8 +31,9 @@ ownership. The review also identifies the Finder filename-rule gap and unsupport
 PDF/JSON parsing. Database main/WAL bytes, 106 sources and three canonical notes
 matched during inspection. This documentation-only review makes no production
 changes. The subsequent [diagnostics change](docs/source-eligibility-diagnostics.md)
-implements metadata exclusion and separate format diagnostics. Source associations
-remain pending independent inspection.
+implements metadata exclusion and separate format diagnostics. The subsequent
+[association review](docs/source-association-review.md) records independently
+inspected drafts; production acceptance remains pending.
 
 ## Read-only existing-project evaluation — 10 December 2026
 

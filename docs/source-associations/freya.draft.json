@@ -1,0 +1,27 @@
+{
+  "name": "FREYA",
+  "canonical_path": "Notion/FREYA/FREYA.md",
+  "aliases": [],
+  "sources": [
+    {
+      "kind": "document",
+      "path": "ChatGPT Data/FREYA/2026-11-16-project-review.md",
+      "scope": "file"
+    },
+    {
+      "kind": "document",
+      "path": "ChatGPT Data/FREYA/evidence/isolated-tests.txt",
+      "scope": "file"
+    },
+    {
+      "kind": "document",
+      "path": "ChatGPT Data/FREYA/evidence/reproduce_findings.py",
+      "scope": "file"
+    },
+    {
+      "kind": "document",
+      "path": "ChatGPT Data/FREYA/evidence/reproductions.json",
+      "scope": "file"
+    }
+  ]
+}

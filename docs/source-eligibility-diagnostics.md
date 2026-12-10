@@ -114,6 +114,7 @@ These require access to this operator's machine. Production was not ingested,
 registered, reprocessed, edited, restored or activated. The live daemon remains
 unchanged; the corrected code is available in the checkout and fresh installation.
 
-Next is independently inspected FREYA/ProfileOS source-association preparation.
+The subsequent [association review](source-association-review.md) records
+independently inspected FREYA/ProfileOS drafts and their catalog effects.
 FMDS remains pending provenance and planning review. No production source
 association or cache-cleanup decision is made by these diagnostics.
