@@ -176,6 +176,49 @@ def test_verification_budget_is_visible(env, monkeypatch):
     assert "VERIFICATION_BUDGET_EXCEEDED" in result["excluded_sources"][0]["issues"]
 
 
+@pytest.mark.parametrize('snapshot', [None, ''])
+@pytest.mark.parametrize('present', [True, False])
+def test_missing_extraction_snapshot_is_not_a_disk_change_or_source_probe(env, monkeypatch, snapshot, present):
+    with env[2]._cursor() as cursor:
+        cursor.execute('UPDATE files SET extracted_content_hash=? WHERE path=?', (snapshot, REL))
+    if not present: env[1].unlink()
+    before = fingerprint(env[2])
+    monkeypatch.setattr('freya.project_context.confined_path', lambda *a: pytest.fail('no snapshot to compare; do not probe source'))
+    overview = service(env).overview('UsageOS', verify_sources=True)
+    source = overview['sources'][0]
+    assert source['source_freshness'] == 'SNAPSHOT_UNAVAILABLE'
+    assert 'SNAPSHOT_UNAVAILABLE' in source['issues'] and 'SOURCE_CHANGED' not in source['issues']
+    assert overview['canonical_freshness'] == 'NOT_CHECKED'
+    result = service(env).search('UsageOS', 'PostgreSQL', verify_sources=True)
+    assert result['total'] == 0 and 'SNAPSHOT_UNAVAILABLE' in result['excluded_sources'][0]['issues']
+    assert fingerprint(env[2]) == before
+
+
+def test_unextracted_source_does_not_spend_other_sources_verification_budget(env, monkeypatch):
+    ready = ingest(env, 'UsageOS/ready.md', '# UsageOS\nUsageOS depends on PostgreSQL.\n')
+    with env[2]._cursor() as cursor:
+        cursor.execute('UPDATE files SET extracted_content_hash=NULL WHERE path=?', (REL,))
+    monkeypatch.setattr('freya.project_context.MAX_VERIFY_BYTES', ready.stat().st_size)
+    result = service(env).overview('UsageOS', verify_sources=True)
+    observed = {s['path']: s['source_freshness'] for s in result['sources']}
+    assert observed[REL] == 'SNAPSHOT_UNAVAILABLE' and observed['UsageOS/ready.md'] == 'SOURCE_MATCH'
+    search = service(env).search('UsageOS', 'PostgreSQL', verify_sources=True)
+    assert any(r['citation']['source_file'] == 'UsageOS/ready.md' for r in search['results'])
+
+
+@pytest.mark.parametrize('command', ['overview', 'search'])
+def test_cli_names_unavailable_extraction_snapshot_without_freshness_authority(env, capsys, command):
+    with env[2]._cursor() as cursor:
+        cursor.execute('UPDATE files SET extracted_content_hash=NULL WHERE path=?', (REL,))
+    args = ['--db-path', str(env[2].db_path), '--vault-root', str(env[0]), command, 'UsageOS']
+    if command == 'search': args.append('PostgreSQL')
+    assert context_cli.main([*args, '--verify-sources']) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result['canonical_freshness'] == 'NOT_CHECKED'
+    if command == 'overview': assert result['sources'][0]['source_freshness'] == 'SNAPSHOT_UNAVAILABLE'
+    else: assert result['total'] == 0 and 'SNAPSHOT_UNAVAILABLE' in result['excluded_sources'][0]['issues']
+
+
 def test_statement_from_old_source_version_does_not_cite_new_bytes(env):
     confirmed_plan(env)
     text = env[1].read_text().replace("PostgreSQL", "SQLite")

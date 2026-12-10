@@ -80,6 +80,10 @@ class ProjectContext:
     def _verify(self, sources):
         remaining = MAX_VERIFY_BYTES
         for source in sources:
+            if not source['extracted_content_hash']:
+                source['source_freshness'] = 'SNAPSHOT_UNAVAILABLE'
+                source['issues'] = sorted(set(source['issues'] + ['SNAPSHOT_UNAVAILABLE']))
+                continue
             state = "SOURCE_UNAVAILABLE"
             try:
                 confined_path(self.root, source["path"])

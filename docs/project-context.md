@@ -60,7 +60,12 @@ from leaking into its former project's results.
 bytes to the citation hash. Changed, missing, symlinked, oversized or unchecked
 sources are excluded with an explicit reason. A match means those bytes matched
 when read; this is not an atomic filesystem snapshot or an execution lock. Source
-verification does **not** validate canonical snapshots, approval freshness, graph
+records without an extracted hash report `SNAPSHOT_UNAVAILABLE`, with no disk
+probe or verification-byte charge. This means there is no extraction snapshot to
+compare; it establishes neither current file availability nor a disk change.
+Such records remain excluded from verified evidence search.
+
+Source verification does **not** validate canonical snapshots, approval freshness, graph
 state or the continuing applicability of a recorded operator statement. Review
 and canonical freshness remain `NOT_CHECKED`. Use [live review status](review-workflow.md)
 before any approval or APPLY. New dynamic project write scopes still need their

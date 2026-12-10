@@ -89,6 +89,28 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Read-only existing-project shadow evaluation — 10 December
+
+[Shadow evaluation](shadow-evaluation.md) observed UsageOS, ResearchOS and StudioOS
+eleven times over 300.304 seconds. All 33 observations passed. Before/after checks
+of that measured trial window matched database main/WAL bytes, 106 distinct sources
+and three canonical notes; later database activity is recorded separately. Eight
+disposable-fixture guard checks passed; the trial made no model calls, production
+data writes, review decisions or service activation.
+
+The real inventory exposes unresolved evidence quality: seven distinct files lack
+extraction snapshots (eleven entries across overlapping project inventories), two
+Finder metadata records are cached, and one PDF exceeds the source-byte limit.
+Verified retrieval now names absent snapshots `SNAPSHOT_UNAVAILABLE` instead of
+claiming a disk change, without reading those sources or granting evidence
+authority. A fresh installed comparison preserves exact result hashes and totals.
+The 20 candidate/one historical-fact literal-query hits do not establish current
+implementation. All inventory entries still require review; no explicit source
+associations were accepted. Next is an ownership/extraction-eligibility review,
+not production cache changes or unattended action. Longer maintenance trials and
+milestone 4 remain open. The [private machine-local evidence](/Users/yoboxo/freya_backups/read_only_shadow_20261210/validation.json)
+requires access to this operator's machine and is separate from the checkout.
+
 ### Reviewed source-document maintenance (milestone-4 slice) — 10 December
 
 [Document maintenance](document-maintenance.md) adds a separate offline operator

@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Read-only existing-project evaluation — 10 December 2026
+
+[Shadow evaluation](docs/shadow-evaluation.md) passed 33 observations over five
+real minutes across UsageOS, ResearchOS and StudioOS. Before/after checks of that
+measured trial window matched database main/WAL bytes, 106 source files and three
+canonical notes; later database activity is recorded separately. It exposed seven files with missing
+extraction snapshots; verified retrieval now reports `SNAPSHOT_UNAVAILABLE`
+without claiming a disk change. Evidence stays excluded; the observer and
+correction probe perform no project-data writes. Source ownership and extraction
+eligibility still need review.
+
 ## Reviewed source-document maintenance — 10 December 2026
 
 [Document maintenance](docs/document-maintenance.md) previews one exact Markdown
