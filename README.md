@@ -1,5 +1,16 @@
 # FREYA - The autonomous AI
 
+## Reviewed source-document maintenance — 10 December 2026
+
+[Document maintenance](docs/document-maintenance.md) previews one exact Markdown
+replacement in a registered repository, then applies only its inspected hash
+under explicitly asserted exclusive access. Stale previews reject; independent
+verification checks the result. Interrupted writes remain visible and are never
+replayed or adopted. This separate operator workflow grants no source-edit tool
+to models or queues. **2637 tests and eight standalone suites pass**, along with
+seven installed flows and a three-project document trial. Production remains
+unchanged.
+
 ## Shared planning reservations — 9 December 2026
 
 [Planning budgets](docs/planning-budgets.md) add an optional shared USD/request
@@ -10,8 +21,8 @@ checkpoint fail closed on uncertain or invalid state. Existing per-request
 limits remain in force; this is local reservation accounting, not provider
 invoice enforcement. **2557 tests and eight standalone suites pass**, alongside
 a three-project installed trial and six-process admission test. Production remains
-unchanged. Reviewed source-document maintenance and a longer production trial
-remain open.
+unchanged. [Reviewed source-document maintenance](docs/document-maintenance.md)
+is now available as a separate operator workflow; a longer production trial remains open.
 
 ## Repeated three-project controller evaluation — 8 December 2026
 

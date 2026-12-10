@@ -89,6 +89,40 @@ With focused development and working model/chat access, a useful project-assista
 
 ## Progress record
 
+### Reviewed source-document maintenance (milestone-4 slice) — 10 December
+
+[Document maintenance](document-maintenance.md) adds a separate offline operator
+workflow for one exact Markdown replacement inside an explicitly accepted
+repository. An immutable plan binds original/result bytes, exact diff, catalog,
+paths, identities and basic mode/group. Applying requires its inspected hash and an
+explicit assertion of exclusive source/catalog access. Advisory directory/file
+leases coordinate participating FREYA writers; arbitrary external writers must
+be stopped. Model selectors, task sequences and execution queues cannot admit
+this source-writing schema.
+
+Private staging, durable write intent, atomic replacement, directory fsync and
+independent read-back precede the success receipt. Stale/conflicting previews
+fail without source changes. Failed or interrupted writes are never automatically
+retried, rolled back or adopted. Read-only reconciliation distinguishes byte
+observations from completion authority; unavailable coverage is partial and
+unsuccessful. Completed replay remains historical and local. ACLs, user xattrs,
+file flags and other unsupported metadata are refused; basic mode/group and bytes
+outside the exact replacement are preserved. New inodes/timestamps and macOS
+bookkeeping metadata are expected.
+
+All **2637 pytest tests**, including 80 document regressions, and eight standalone
+suites pass. A constrained fresh install, seven installed flows, processing
+budgets, the 20-cycle controller evaluation and isolated release preparation pass.
+The installed three-project document trial confirms exact reviewed edits,
+stale/conflicting preview refusal, a fresh preview preserving an external edit,
+historical replay and a missing success receipt remaining unadopted. Evidence:
+[validation report](/Users/yoboxo/freya_backups/document_maintenance_20261210/validation.json).
+
+No production document edit, service activation, canonical operation, model call
+or old recovery rewrite is part of this rollout. This closes a manual source-edit
+pilot, not unattended document maintenance or milestone 4 as a whole. Broader
+editing, authenticated review integration and longer production evaluation remain open.
+
 ### Shared planning reservations (milestone-4 slice) — 9 December
 
 [Planning budgets](planning-budgets.md) introduce explicit, private, vault-bound

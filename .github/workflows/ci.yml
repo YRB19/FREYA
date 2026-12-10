@@ -30,6 +30,7 @@ jobs:
           "$GITHUB_WORKSPACE/.venv/bin/python" -I "$GITHUB_WORKSPACE/tests/installed_ordering_smoke.py"
           "$GITHUB_WORKSPACE/.venv/bin/python" -I "$GITHUB_WORKSPACE/tests/installed_preferences_smoke.py"
           "$GITHUB_WORKSPACE/.venv/bin/python" -I "$GITHUB_WORKSPACE/tests/installed_budget_smoke.py"
+          "$GITHUB_WORKSPACE/.venv/bin/python" -I "$GITHUB_WORKSPACE/tests/installed_document_smoke.py"
       - run: .venv/bin/python -m pytest -q
       - name: Measure isolated processing budgets
         run: .venv/bin/python -m freya.performance --repeats 2 --documents 4 --messages 40 --enforce-budgets --output "$RUNNER_TEMP/freya-performance.json"
