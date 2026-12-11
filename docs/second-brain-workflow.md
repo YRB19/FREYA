@@ -280,3 +280,71 @@ private publication/history limits, credential exclusions, fresh source-bound
 advice, shared-budget wiring, watch deferrals and independent draft verification
 against the retained tests and installed trial. No OpenCode approval is claimed.
 Publication and hosted CI outcomes are retained in the final validation record.
+
+## NetOS read-only pilot — 12 December 2026
+
+The operator selected `/Users/yoboxo/Developer/NetOS` and explicitly prohibited
+modifying anything inside it. The installed first slice was exercised offline,
+with all memory, drafts and evidence outside NetOS and the production roots.
+No project code or tests were executed, no model was called, and no production
+connection, registration, canonical operation or service activation occurred.
+
+Whole-project initialization refused with `PROJECT_TEXT_BUDGET_EXCEEDED`. An
+independent coverage diagnostic found **568 eligible files / 4,625,641 bytes**
+after exclusions, beyond the fixed 200-file / 512,000-byte limits. It is not a
+saved brain snapshot. The failed private session is retained for inspection;
+no partial snapshot was published and no limit or exclusion was bypassed.
+
+A separate session explicitly scoped to `NetOS/console_api` observed **seven
+files / 67,679 bytes**. Thirteen CLI operations and 26 audit self-checks passed
+with zero unexpected violations. Seven selected source excerpts independently
+matched complete file hashes and exact line ranges. Six observations at
+five-second intervals completed with zero updates/deferred polls and no model
+calls. The offline draft verified current; restart and unchanged-refresh byte/
+modification-time reuse passed. A private checkpoint note made the earlier draft
+stale, and a fresh draft verified current. NetOS source was never changed to
+manufacture a freshness test. A real operator coding change remains untested.
+
+Each FREYA child ran under a macOS sandbox denying writes outside its private
+session and denying network/production-root access, with additional Python audit
+tripwires for writes, SQLite, network, subprocess, provider and canonical access.
+The external driver performed read-only NetOS manifests and external evidence
+writes. The first nested-sandbox harness probe was refused by macOS before a
+component session existed; the corrected driver retained child confinement.
+
+Initial before/after manifests matched **63,140 entries / 1,089,552,506 hashed
+bytes**, with no unreadable or racing files. The longer component interval found
+714 new entries under `build` and changed metadata on its parent directory.
+Every entry outside `build` matched; none was removed. This is separately retained
+concurrent activity, without process attribution. No artifact was restored,
+deleted or adopted. Full-tree equality over the longer interval is not claimed.
+
+The pilot exposes product limits rather than completing this milestone. The
+natural-language question selected `server.py` lines 1–40, while relevant method
+rejection/GET/server-construction code lies later. Correct citation bytes do not
+establish adequate context. The offline draft is a file inventory with supplied
+notes, not an architectural explanation. Separate static inspection found
+conflicting developer setup/version/status documentation; its proposals are
+private, source-bound and unapplied. No advice quality, trading performance or
+paper-session readiness was evaluated.
+
+Next add explicit persisted bounded scopes within the original project root,
+coverage/omission diagnostics and useful multi-match source excerpts. Preserve
+confinement and scan/packet/history/model budgets. Repeat the pilot with selected
+source, documentation and tests before claiming whole-project usefulness.
+Documentation application and proactive conversation remain later stages; this
+pilot grants no permission to modify NetOS.
+
+This documentation-only result was checked against the retained trial, source
+bindings and manifest differences. `git diff --check` passes. OpenCode review
+returned `provider.quota` (HTTP 429), so the roadmap's recorded local review and
+directly verified normal Git fallback apply; no OpenCode approval is claimed.
+No runtime change or new full-suite test result is claimed by this pilot record.
+
+Private machine-local evidence:
+
+- [Pilot report](/Users/yoboxo/freya_backups/netos_second_brain_20261211T221211Z/pilot-report.json)
+  and [coverage diagnostic](/Users/yoboxo/freya_backups/netos_second_brain_20261211T221211Z/coverage-diagnostic.json).
+- [Review-only documentation observations](/Users/yoboxo/freya_backups/netos_second_brain_20261211T221211Z/netos-documentation-review.md)
+  and [source bindings](/Users/yoboxo/freya_backups/netos_second_brain_20261211T221211Z/review-source-bindings.json).
+- [Concurrent build activity](/Users/yoboxo/freya_backups/netos_second_brain_20261211T221211Z/concurrent-build-activity.json).

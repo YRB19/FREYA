@@ -108,6 +108,39 @@ and must not silently alter production during this implementation.
 
 ## Progress record
 
+### NetOS read-only second brain pilot — 12 December
+
+The operator selected NetOS with an explicit prohibition on all writes inside
+the project. Whole-project initialization refused with
+`PROJECT_TEXT_BUDGET_EXCEEDED`; no partial snapshot was published. An independent
+diagnostic found 568 eligible files and 4,625,641 bytes after exclusions, beyond
+the first slice's 200-file and 512,000-byte limits. No budget was bypassed.
+
+A separately labelled `console_api` component session covers seven files and
+67,679 bytes. Thirteen CLI operations, 26 audit self-checks, seven independently
+checked source citations, restart, unchanged-refresh reuse and private draft
+verification pass. Six bounded observations completed without source changes or
+model calls. A private checkpoint note invalidated the old draft; its replacement
+verified current. No NetOS source edit was manufactured to test change handling.
+
+Initial full-tree manifests matched 63,140 entries and 1,089,552,506 hashed bytes.
+The longer interval separately observed 714 added entries under `build` and
+changed metadata on that directory; every entry outside `build` matched. Preserve
+those concurrent artifacts without attributing them to a process or restoring
+data. CLI children had macOS sandbox write confinement to external private
+storage plus audit tripwires; no NetOS writes, code/tests, provider requests,
+production connection/registration or service activation occurred in this pilot.
+
+The pilot does **not** establish whole-project assistance or model advice quality.
+The natural-language console question selected `server.py` lines 1–40, omitting
+later relevant method handlers. Offline drafts remain inventories. Separate
+static inspection found conflicting developer setup/version/status documentation;
+review proposals stay private and unapplied. Next implement explicit persisted
+bounded scopes under the original root, visible coverage/omissions and improved
+multi-match excerpts, then repeat the real coding-session trial. Retain existing
+source, packet, history and cost limits. See the
+[pilot evidence and limitations](second-brain-workflow.md#netos-read-only-pilot--12-december-2026).
+
 ### New-project second brain first slice — 11 December
 
 [Second brain sessions](second-brain-workflow.md) implement the next selected
