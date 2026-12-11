@@ -63,6 +63,35 @@ project or enable a production service during implementation.
 
 ## Later stages of this milestone
 
+### Bounded scope and excerpt repair plan — 12 December 2026
+
+Record this plan before runtime changes. Add repeated `init --include` options
+for at most 32 explicit relative file/directory paths under the original pinned
+project root. Persist a new scoped session contract; keep existing unscoped
+sessions readable without rewriting their records. Reject noncanonical, escaping,
+hidden/secret/generated, glob, duplicate and overlapping selections. Walk only
+selected paths and their ancestors with confined descriptors. Keep all current
+scan/text/history/model budgets. Report selected paths, omitted boundary entries
+(not descendant-file totals), missing selections and scoped coverage in status,
+packets and drafts. Missing/deleted sources must invalidate prior scoped evidence;
+outside-scope text must never enter the snapshot or imply whole-project freshness.
+
+Replace first-match excerpts with deterministic ranked, non-overlapping windows,
+at most three per file, retaining exact UTF-8 byte limits, relative paths, complete
+source hashes and line ranges. Prefer informative matches and relevant definition
+lines over generic headers. Expose source-file/window omissions within the same
+12-item and 48,000-byte packet ceilings. Keep source text untrusted and suggestions
+without action authority; lexical selection does not prove entailment.
+
+Validate legacy compatibility, invalid/confined selections, scope changes,
+deletion, unsafe entries, unchanged refresh, late/multiple matches, exact/truncated
+citations and packet limits. Extend the installed disposable CLI trial, run the
+existing suite and release checks, then rerun NetOS with representative explicit
+source/documentation/test selections and a separate private session. Enforce
+read-only NetOS and production boundaries; retain concurrent changes without
+restoring data. Attempt OpenCode review/publication and record the roadmap
+fallback if unavailable.
+
 1. Run this workflow alongside the operator on a selected real project; evaluate
    context usefulness, advice quality, missed changes and documentation usefulness.
 2. Add inspected documentation application with explicit source/write ownership,
