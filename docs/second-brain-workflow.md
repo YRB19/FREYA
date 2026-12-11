@@ -61,9 +61,7 @@ roadmap's local-review and directly verified Git fallback when needed. Keep the
 change granular and monitor all ten hosted jobs. Do not onboard an actual user
 project or enable a production service during implementation.
 
-## Later stages of this milestone
-
-### Bounded scope and excerpt repair plan — 12 December 2026
+## Bounded scope and excerpt repair plan — 12 December 2026
 
 Record this plan before runtime changes. Add repeated `init --include` options
 for at most 32 explicit relative file/directory paths under the original pinned
@@ -92,6 +90,8 @@ read-only NetOS and production boundaries; retain concurrent changes without
 restoring data. Attempt OpenCode review/publication and record the roadmap
 fallback if unavailable.
 
+## Later stages of this milestone
+
 1. Run this workflow alongside the operator on a selected real project; evaluate
    context usefulness, advice quality, missed changes and documentation usefulness.
 2. Add inspected documentation application with explicit source/write ownership,
@@ -119,6 +119,33 @@ python -m freya.brain_cli --workspace /absolute/private/my-project-brain \
 python -m freya.brain_cli --workspace /absolute/private/my-project-brain \
   watch --polls 60 --interval 10 --draft-doc
 ```
+
+For a larger repository, select a bounded scope while keeping the original root:
+
+```sh
+python -m freya.brain_cli --workspace /absolute/private/my-project-scoped-brain \
+  init --project-root /absolute/Developer/MyProject --name MyProject \
+  --include README.md --include src/auth --include tests/test_auth.py
+```
+
+Repeat `--include` for at most 32 explicit relative files/directories. A new scoped
+session persists a v2 contract; existing unscoped v1 sessions remain readable
+without rewriting their configuration or snapshots. Selections must be canonical,
+nonoverlapping paths: no root `.`, escapes, absolute paths, globs, hidden/generated
+or secret paths. Scope configuration is bounded to 8,000 bytes. Traversal retains
+descriptor confinement and all existing entry/depth/file/text limits. Missing
+selections are visible in `scope.missing_paths`; unsafe/unsupported selected
+entries remain excluded. No source is silently adopted through a symlink.
+
+Status, snapshots, evidence packets and drafts report `SCOPED_SUPPORTED_TEXT`,
+the persisted `scope.includes`, and `scope.omitted_boundary_entries`. The latter
+counts skipped boundary entries, **not** all files inside omitted directories.
+Other project paths are unobserved. Editing an omitted file does not attest or
+invalidate its contents; changing the observed boundary inventory can change the
+snapshot. Source/deletion/note changes within the observed context stale older
+drafts. Changing scope requires a new private session; do not edit an existing
+configuration or delete its retained history to widen coverage. A scoped result
+never claims complete project understanding or whole-project freshness.
 
 Code normally in another terminal/editor. Watch runs in the foreground for the
 requested finite number of polls (roughly ten minutes in this example), observes
@@ -153,11 +180,18 @@ token ceilings, timeout and retries remain explicit local configuration. Keep
 credentials outside project/source/config records. No evidence means no client
 construction or credential loading, even with `--ask`.
 
-Question words rank source files and locate excerpts; README files break ties.
+Question terms rank matching source lines using bounded lexical normalization,
+term rarity across observed files and a preference for matching definition lines.
+Select up to three nonoverlapping windows per file, each at most 40 lines / 2400
+UTF-8 bytes. Relevant late handlers can coexist with earlier routing text. Windows
+are ranked with diminishing priority for extra windows from one file; README
+files break ties. This is lexical selection, not semantic/code execution analysis.
 At most 12 evidence items enter the packet, with at most four notes prioritized
 ahead of source excerpts. Omitted candidate counts and exclusions are visible.
-This is bounded lexical context selection, not semantic retrieval or complete
-codebase understanding. Citations use locally assigned IDs, exact relative paths,
+`source_selection` reports observed file coverage and selected/omitted candidate
+windows. Candidate-window totals include at most three per file, not every possible
+matching region. Files and text beyond scope/budgets are not included in those
+totals. This is not complete codebase understanding. Citations use locally assigned IDs, exact relative paths,
 SHA-256 values and line ranges; a partial long-line excerpt is marked truncated.
 Source text, comments, strings and chat roles remain untrusted evidence. No project
 code or test command is executed to establish implementation claims.
@@ -216,6 +250,7 @@ rollback, external-action replay or migration into the production catalog.
 | Limit | Bound |
 | --- | ---: |
 | Observed supported files | 200 |
+| Explicit scoped selections / configuration bytes | 32 / 8,000 |
 | Directory entries visited / nesting depth | 4000 / 12 |
 | One source / total source bytes | 64,000 / 512,000 |
 | Evidence items / one excerpt / packet bytes | 12 / 2400 bytes / 48,000 bytes |
@@ -377,3 +412,88 @@ Private machine-local evidence:
 - [Review-only documentation observations](/Users/yoboxo/freya_backups/netos_second_brain_20261211T221211Z/netos-documentation-review.md)
   and [source bindings](/Users/yoboxo/freya_backups/netos_second_brain_20261211T221211Z/review-source-bindings.json).
 - [Concurrent build activity](/Users/yoboxo/freya_backups/netos_second_brain_20261211T221211Z/concurrent-build-activity.json).
+
+## Bounded scope repair and NetOS rerun — 12 December 2026
+
+The repair plan above is implemented with persisted scoped session/snapshot v2
+contracts, unchanged legacy v1 records and unchanged scan/text/history/model
+limits. Explicit relative selections remain under the original pinned root;
+selected file/directory deletion is reflected in missing paths and stale drafts.
+Scope changes require a new session. Unsafe links, invalid/overlapping paths,
+scope metadata corruption and out-of-scope snapshots fail closed. Omitted
+subtrees are not read to produce misleading whole-project coverage totals.
+
+Ranked lexical windows now use query/filename matches, term rarity and matching
+definition lines. Up to three nonoverlapping 40-line / 2400-byte windows per file
+fit within the existing 12-item / 48,000-byte packet. File/candidate-window
+omissions are explicit. Sorted scoring inputs retain ranking across process hash
+seeds. Hashes and exact UTF-8 line/truncation boundaries remain independently
+checkable; this does not establish factual entailment or semantic understanding.
+
+The installed NetOS rerun pins `/Users/yoboxo/Developer/NetOS` and selects eight
+explicit paths: `README.md`, `README-DEV.md`, `pyproject.toml`,
+`requirements/README.md`, `console_api`, `frontend/public`,
+`docs/operator-console.md` and `tests/unit/test_slice11_console.py`. The scope
+observes **21 supported files / 239,853 bytes**, reports no missing selection
+and 162 omitted boundary entries, with exclusions retained separately.
+
+The original natural-language question now returns `console_api/server.py`
+lines **28–67** (routing) and **185–224** (the later GET handler). A second
+question returns method rejection, Host validation and server-binding context.
+Across both previews, **20 source excerpts** match complete file hashes and
+exact line ranges. These are selection/citation checks, not model answers.
+
+Thirteen CLI operations and 26 audit self-checks pass with zero unexpected
+violations. Six observations at three-second intervals complete without updates,
+deferred scans or model calls. Restart and unchanged-refresh record bytes/times
+remain stable. A private checkpoint note stales the old draft and its replacement
+verifies current. The offline draft remains a review inventory. No NetOS source
+was edited to simulate coding, no project code/tests were run and no service was
+activated. A copied historical v1 session is also read without modifying its
+original workspace or copied record bytes/times.
+
+The same macOS sandbox and Python audit confinement protect NetOS and production
+roots. All 21 observed source manifests and production main/WAL, 106 protected
+source, three canonical and 3117 recovery file hashes match during the measured
+trial. Full NetOS manifests cover 66,069 entries before / 66,071 after; two
+concurrent entries appear under `build`, with no removals or changed existing
+entries. Preserve them without process attribution or restoration. Full-tree
+equality and ongoing atomic preservation are not claimed. Earlier intermediate
+trials, including separate concurrent documentation/build activity, remain in
+private evidence rather than being overwritten or treated as this final trial.
+The separate, longer implementation-window comparison has changed database
+bytes and matching protected source/canonical/recovery hashes. It does not
+attribute activity to a process or extend the short trial's database-preservation
+claim. No production database restoration or write occurred in this rollout.
+
+All **2775 pytest tests** pass, including **101 second brain cases** (40 added).
+Eight standalone suites, seven installed flows, constrained installation,
+dependency/processing/controller checks and isolated release without activation
+pass. The expanded installed trial exercises an oversized disposable root with
+explicit source/document/test selections and late handlers through 20 CLI
+operations / 40 audit self-checks; its four HTTP requests remain synthetic.
+The real NetOS pilot makes zero model/live requests or production connections.
+Model advice usefulness, observed operator coding changes, reviewed documentation
+application and conversational/proactive operation remain open.
+
+OpenCode review of this repair returned `provider.quota` (HTTP 429). Recorded
+local review and directly verified normal Git publication follow the roadmap
+fallback; no OpenCode approval is claimed. Final validation binds exact source
+hashes to the installed runtime and published commit, with hosted CI recorded
+separately.
+
+Private evidence and an offline resume command:
+
+- [Final NetOS pilot](/Users/yoboxo/freya_backups/bounded_brain_20261211T222256Z/netos-pilot-report.json),
+  [routing selection](/Users/yoboxo/freya_backups/bounded_brain_20261211T222256Z/routing-quality.json)
+  and [boundary selection](/Users/yoboxo/freya_backups/bounded_brain_20261211T222256Z/boundary-quality.json).
+- [Private review draft](/Users/yoboxo/freya_backups/bounded_brain_20261211T222256Z/netos-session/review-94af776f017de051cb8d0f212901bd7dd34abec1d0c89bc79adc4455e04e3dd8.md).
+- [Offline launcher](/Users/yoboxo/freya_backups/bounded_brain_20261211T222256Z/netos-brain)
+  preserves the same external workspace and sandbox/audit protections. Run it
+  with `status`, `ask 'your question'`, `draft-doc` or
+  `watch --polls 60 --interval 10 --draft-doc`. `ask` previews source context;
+  credentials, live advice, SQLite and network are refused by this pilot launcher.
+  Watch is finite and foreground; no watcher is left running after the trial.
+- [Validation and publication](/Users/yoboxo/freya_backups/bounded_brain_20261211T222256Z/final-validation.json)
+  binds the installed runtime, checks, preservation evidence, review and Git/CI
+  outcome. Local evidence is not part of the repository commit.

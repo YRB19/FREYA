@@ -1,5 +1,19 @@
 # FREYA - The autonomous AI
 
+## Bounded second brain scopes — 12 December 2026
+
+Larger repositories can now use repeated `init --include` selections while
+retaining their original project root, fixed budgets and explicit scope/omission
+diagnostics. Ranked excerpts include up to three nonoverlapping windows per file
+with exact source hashes and line ranges. Existing sessions remain readable.
+The [NetOS scoped rerun](docs/second-brain-workflow.md#bounded-scope-repair-and-netos-rerun--12-december-2026)
+observes 21 source/document/test files, retrieves previously missed routing and
+later handler code, and verifies private draft/restart/invalidation behavior.
+No NetOS edits, production connections or service activation occurred. This is
+scoped offline assistance, with model advice quality and documentation application
+still open. **2775 tests and eight standalone suites pass**, including 101 second
+brain regressions and the expanded installed trial.
+
 ## New-project second brain — 11 December 2026
 
 The [second brain workflow](docs/second-brain-workflow.md) is the next product

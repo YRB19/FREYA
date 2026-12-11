@@ -108,6 +108,37 @@ and must not silently alter production during this implementation.
 
 ## Progress record
 
+### Bounded scopes and NetOS rerun — 12 December
+
+The [scope/excerpt repairs and guarded rerun](second-brain-workflow.md#bounded-scope-repair-and-netos-rerun--12-december-2026)
+retain the original pinned project root and fixed budgets. Explicit persisted
+file/directory selections report scoped coverage, missing paths and omitted
+boundary entries. Legacy session records remain readable without rewriting.
+Deterministic ranked windows reach relevant later code, with exact citations and
+visible file/window omissions; a filename match remains usable across packet caps.
+
+The NetOS root-bound session observes 21 supported files / 239,853 bytes across
+console source, frontend, setup/docs and a console test. Two natural-language
+previews now select routing/GET handlers and rejection/Host/bind boundaries;
+20 excerpts independently match source hashes and lines. Thirteen guarded CLI
+operations, six offline observations, restart, unchanged reuse and private-note
+draft invalidation pass. No source edit was manufactured. All observed source
+manifests and protected production database/source/canonical/recovery hashes
+match in the measured trial. Two concurrent NetOS `build` additions are retained
+separately without attribution or restoration; full-tree equality is not claimed.
+The longer implementation-window comparison separately records changed database
+bytes and matching protected source/canonical/recovery hashes, without restoration
+or process attribution; the database hash match covers the measured trial only.
+
+All **2775 tests**, including 101 second brain cases (40 added), eight standalone
+suites, seven installed flows and isolated release checks pass. The expanded
+installed trial checks root-bound source/document/test scopes, whole-scan refusal
+and late multi-window excerpts through 20 CLI operations / 40 audit self-checks.
+NetOS writes, project code/test execution, production connections/registrations,
+live requests and service activation remain zero in the real-project pilot.
+Useful model opinions, actual coding-change observation, reviewed documentation
+application and conversational/proactive integration remain subsequent work.
+
 ### NetOS read-only second brain pilot — 12 December
 
 The operator selected NetOS with an explicit prohibition on all writes inside

@@ -480,3 +480,208 @@ def test_deep_uninspectable_json_is_excluded(session):
     root, _, brain = session
     (root / 'deep.json').write_text('[' * 12000 + '0' + ']' * 12000)
     assert brain.refresh()['excluded'] == {'CONTENT_INSPECTION_LIMIT': 1}
+
+
+@pytest.mark.parametrize('paths', [[], ['.'], ['../outside'], ['/absolute'], ['a/../b'],
+    ['./a'], ['a/'], ['a//b'], ['.env'], ['node_modules'], ['credentials.json'], ['credentials/config.py'],
+    ['a*'], ['a?'], ['a[0]'], ['a\\b'], ['a\n'], [1], [True], ['a', 'a'],
+    ['a', 'a-b', 'a/b'], [f'p{n}' for n in range(33)]])
+def test_invalid_scope_refused_before_private_workspace_creation(tmp_path, paths):
+    root = tmp_path / 'project'; root.mkdir(); workspace = tmp_path / 'private'
+    with pytest.raises(BrainError, match='SCOPE'):
+        SecondBrain.initialize(workspace, root, 'Project', includes=paths)
+    assert not workspace.exists() and not list(root.iterdir())
+
+
+def test_scoped_project_keeps_original_root_and_never_reads_omitted_text(tmp_path, monkeypatch):
+    root = tmp_path / 'project'; root.mkdir(); (root / 'src').mkdir(); (root / 'docs').mkdir()
+    (root / 'src' / 'app.py').write_text('def authenticate(user):\n    return bool(user)\n')
+    (root / 'docs' / 'setup.md').write_text('Python setup instructions\n')
+    (root / 'outside.py').write_text('raise RuntimeError("Never read outside scope")\n')
+    (root / 'large').mkdir()
+    for n in range(205): (root / 'large' / f'file{n}.py').write_text('x' * 3000)
+    original = os.open
+    def confined(name, *args, **kwargs):
+        assert str(name) not in {'outside.py', 'large'}
+        return original(name, *args, **kwargs)
+    monkeypatch.setattr(os, 'open', confined)
+    workspace = tmp_path / 'private'
+    brain = SecondBrain.initialize(workspace, root, 'Project', includes=['src', 'docs/setup.md'])
+    assert brain.root == root and brain.includes == ['docs/setup.md', 'src']
+    status = brain.status()
+    assert status['files'] == 2 and status['coverage'] == 'SCOPED_SUPPORTED_TEXT'
+    assert status['scope'] == {'includes': ['docs/setup.md', 'src'], 'missing_paths': [], 'omitted_boundary_entries': 2}
+    packet = brain.prepare('Explain authenticate and setup')
+    assert packet['coverage'] == status['coverage'] and packet['scope'] == status['scope']
+    assert {e['citation']['source_file'] for e in packet['evidence']} == {'docs/setup.md', 'src/app.py'}
+    draft = brain.draft(packet); assert 'Other project paths are outside' in draft['content']
+    before = tree(workspace)
+    (root / 'outside.py').write_text('Unobserved edit\n')
+    assert SecondBrain(workspace).refresh()['status'] == 'UNCHANGED'
+    assert brain.verify(draft['draft_id'])['status'] == 'CURRENT' and tree(workspace) == before
+    (root / 'src' / 'app.py').write_text('def authenticate(user):\n    return False\n')
+    assert brain.verify(draft['draft_id'])['status'] == 'STALE'
+    assert brain.refresh()['changed'] == ['src/app.py']
+    (root / 'docs' / 'setup.md').unlink()
+    removed = brain.refresh()
+    assert removed['removed'] == ['docs/setup.md'] and removed['scope']['missing_paths'] == ['docs/setup.md']
+    assert SecondBrain(workspace).status()['scope'] == removed['scope']
+
+
+def test_scope_confines_selected_symlinks_hardlinks_fifo_and_blocked_ancestor(tmp_path):
+    root = tmp_path / 'project'; root.mkdir(); outside = tmp_path / 'outside'; outside.mkdir()
+    (outside / 'private.py').write_text('Do not read')
+    (root / 'alias').symlink_to(outside, target_is_directory=True)
+    os.link(outside / 'private.py', root / 'hard.py'); os.mkfifo(root / 'pipe.py')
+    (root / 'blocked').write_text('Ancestor is a file, not selected source text')
+    brain = SecondBrain.initialize(tmp_path / 'private', root, 'Project', includes=['alias/private.py', 'hard.py', 'pipe.py', 'blocked/child.py'])
+    status = brain.status()
+    assert status['files'] == 0 and status['excluded']['UNSAFE_ENTRY'] == 3
+    assert status['scope']['missing_paths'] == ['alias/private.py', 'blocked/child.py']
+    assert not brain.prepare('Explain private child')['evidence']
+
+
+def test_scoped_limits_fail_closed_and_selection_configuration_cannot_change(tmp_path, monkeypatch):
+    root = tmp_path / 'project'; root.mkdir(); (root / 'src').mkdir()
+    brain = SecondBrain.initialize(tmp_path / 'private', root, 'Project', includes=['src'])
+    (root / 'src' / 'a.py').write_text('a=1'); (root / 'src' / 'b.py').write_text('b=2')
+    before = tree(brain.space.root); monkeypatch.setitem(sb.LIMITS, 'files', 1)
+    with pytest.raises(BrainError, match='TEXT_BUDGET'): brain.refresh()
+    assert tree(brain.space.root) == before
+    monkeypatch.setitem(sb.LIMITS, 'files', 200)
+    config = brain.space.root / 'session.json'; value = json.loads(config.read_text()); value['includes'] = ['other']
+    config.write_bytes(encoded(value))
+    with pytest.raises(BrainError, match='CONFIGURATION_CHANGED'): brain.refresh()
+
+
+def test_scoped_configuration_byte_limit_and_legacy_records_are_preserved(tmp_path):
+    root = tmp_path / 'project'; root.mkdir()
+    paths = [f'{n:02}' + 'a' * 235 for n in range(32)]
+    with pytest.raises(BrainError, match='CONFIG_BYTE_LIMIT'):
+        SecondBrain.initialize(tmp_path / 'too-big', root, 'Project', 'Purpose ' * 200, includes=paths)
+    assert not (tmp_path / 'too-big').exists()
+    brain = SecondBrain.initialize(tmp_path / 'legacy', root, 'Project')
+    assert brain.config['schema'] == 'freya.second-brain.session.v1'
+    before = tree(brain.space.root)
+    assert SecondBrain(brain.space.root).status()['coverage'] == 'BOUNDED_SUPPORTED_TEXT'
+    assert SecondBrain(brain.space.root).refresh()['status'] == 'UNCHANGED'
+    assert tree(brain.space.root) == before
+
+
+def test_cli_persists_scope_and_reports_missing_selection(tmp_path, capsys):
+    root = tmp_path / 'project'; root.mkdir(); (root / 'README.md').write_text('# Project\n')
+    workspace = tmp_path / 'private'
+    assert brain_cli.main(['--workspace', str(workspace), 'init', '--project-root', str(root), '--name', 'Project',
+                           '--include', 'README.md', '--include', 'src']) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result['files'] == 1 and result['scope']['missing_paths'] == ['src']
+    assert SecondBrain(workspace).root == root
+    (root / 'src').mkdir(); (root / 'src' / 'app.py').write_text('x=1\n')
+    refreshed = SecondBrain(workspace).refresh()
+    assert refreshed['added'] == ['src/app.py'] and refreshed['scope']['missing_paths'] == []
+
+
+def test_ranked_windows_reach_later_handlers_and_multiple_regions(session):
+    root, _, brain = session
+    lines = ['"""GET routing; read-model boundary; introductory header."""\n'] + ['# filler\n'] * 89
+    lines += ['def route(path):\n', '    return path\n'] + ['# filler\n'] * 88
+    lines += ['class Handler:\n', '    def do_GET(self):\n', '        return route(self.path)\n']
+    source = root / 'server.py'; source.write_text(''.join(lines))
+    packet = brain.prepare('Which GET routing and read-model boundaries are visible in console source, and which behavior would require independent runtime verification?')
+    excerpts = [e for e in packet['evidence'] if e['kind'] == 'source_excerpt']
+    assert any('def route(' in e['text'] for e in excerpts)
+    assert any('def do_GET(' in e['text'] for e in excerpts)
+    assert len(excerpts) <= 3 and packet == brain.prepare(packet['question'])
+    for index, e in enumerate(excerpts):
+        c = e['citation']; assert c['source_hash'] == sha256(source.read_bytes())
+        assert ''.join(lines[c['start_line']-1:c['end_line']]) == e['text']
+        assert len(e['text'].encode()) <= 2400
+        for other in excerpts[index+1:]:
+            d = other['citation']; assert c['start_line'] > d['end_line'] or d['start_line'] > c['end_line']
+    assert packet['source_selection']['windows_selected'] == len(excerpts)
+
+
+def test_excerpt_anchor_survives_large_preceding_line(session):
+    root, _, brain = session
+    (root / 'auth.py').write_text('# ' + 'x' * 3000 + '\ndef authenticate(user):\n    return bool(user)\n')
+    e = brain.prepare('How does authenticate work?')['evidence'][0]
+    assert 'def authenticate' in e['text'] and e['citation']['start_line'] == 2
+
+
+def test_ranked_windows_expose_file_and_window_omissions_within_packet_budget(session):
+    root, _, brain = session
+    for n in range(20):
+        (root / f'api{n}.py').write_text('def authenticate_a():\n    pass\n' + '# filler\n' * 50 + 'def authenticate_b():\n    pass\n')
+    packet = brain.prepare('Explain authenticate boundaries')
+    selected = packet['source_selection']
+    assert len(packet['evidence']) == 12 and len(encoded(packet)) <= sb.LIMITS['packet_bytes']
+    assert selected['files_omitted'] > 0 and selected['windows_omitted'] > 0
+    assert selected['windows_total'] == selected['windows_selected'] + selected['windows_omitted']
+    assert selected['files_total'] == selected['files_selected'] + selected['files_omitted']
+
+
+@pytest.mark.parametrize('field,value', [('includes', ['other']), ('omitted_boundary_entries', True),
+    ('omitted_boundary_entries', 4001), ('missing_paths', ['../escape']), ('missing_paths', ['README.md', 'README.md'])])
+def test_forged_snapshot_scope_metadata_cannot_be_adopted(tmp_path, field, value):
+    root = tmp_path / 'project'; root.mkdir(); (root / 'README.md').write_text('# Project\n')
+    brain = SecondBrain.initialize(tmp_path / 'private', root, 'Project', includes=['README.md'])
+    with brain._locked() as fd:
+        _, snapshot = brain._latest(fd); snapshot['scope'][field] = value
+        name = brain._save(fd, 'snapshot', snapshot)
+    (brain.space.root / 'latest.json').write_bytes(encoded({'snapshot_id': name}))
+    before = tree(brain.space.root)
+    with pytest.raises(BrainError, match='SNAPSHOT_SCOPE'): brain.refresh()
+    assert tree(brain.space.root) == before
+
+
+def test_scoped_snapshot_cannot_smuggle_unselected_source(tmp_path):
+    root = tmp_path / 'project'; root.mkdir(); (root / 'README.md').write_text('# Project\n')
+    brain = SecondBrain.initialize(tmp_path / 'private', root, 'Project', includes=['README.md'])
+    with brain._locked() as fd:
+        _, snapshot = brain._latest(fd); snapshot['files']['outside.py'] = snapshot['files']['README.md']
+        name = brain._save(fd, 'snapshot', snapshot)
+    (brain.space.root / 'latest.json').write_bytes(encoded({'snapshot_id': name}))
+    with pytest.raises(BrainError, match='OUT_OF_SCOPE_SNAPSHOT'): brain.refresh()
+
+
+def test_scoped_advice_only_attests_selected_source_freshness(tmp_path):
+    root = tmp_path / 'project'; root.mkdir(); selected = root / 'app.py'; omitted = root / 'outside.py'
+    selected.write_text('def authenticate(user):\n    return bool(user)\n'); omitted.write_text('x=1\n')
+    brain = SecondBrain.initialize(tmp_path / 'private', root, 'Project', includes=['app.py'])
+    result = brain.advise(brain.prepare('Explain authenticate'), Model(during=lambda: omitted.write_text('x=2\n')))
+    assert result['packet']['coverage'] == 'SCOPED_SUPPORTED_TEXT'
+    assert result['packet']['scope']['includes'] == ['app.py']
+    result = brain.advise(brain.prepare('Explain authenticate'), Model(during=lambda: selected.write_text('x=3\n')))
+    assert result['status'] == 'STALE_DURING_ADVICE'
+
+
+def test_scoped_entry_and_depth_limits_remain_enforced(tmp_path, monkeypatch):
+    root = tmp_path / 'project'; root.mkdir(); (root / 'src').mkdir()
+    brain = SecondBrain.initialize(tmp_path / 'private', root, 'Project', includes=['src'])
+    (root / 'src' / 'nested').mkdir(); before = tree(brain.space.root)
+    monkeypatch.setitem(sb.LIMITS, 'depth', 0)
+    with pytest.raises(BrainError, match='DEPTH_LIMIT'): brain.refresh()
+    monkeypatch.setitem(sb.LIMITS, 'depth', 12); monkeypatch.setitem(sb.LIMITS, 'entries', 1)
+    with pytest.raises(BrainError, match='ENTRY_LIMIT'): brain.refresh()
+    assert tree(brain.space.root) == before
+
+
+def test_explicit_filename_match_survives_packet_omission(session):
+    root, _, brain = session
+    for n in range(15): (root / f'a{n}.py').write_text('# Generic header\n')
+    (root / 'zebra_auth.py').write_text('# Request handling helpers\n')
+    packet = brain.prepare('Explain zebra_auth.py')
+    assert packet['evidence'][0]['citation']['source_file'] == 'zebra_auth.py'
+    assert packet['source_selection']['files_omitted'] > 0
+
+
+def test_window_ranking_is_reproducible_across_process_hash_seeds():
+    import subprocess
+    import sys
+    script = '''import json
+from freya.brain_context import source_windows, query_terms
+files={f"part{n}.py":{"text":"# routing alpha beta gamma delta epsilon zeta\\n" + "# filler\\n"*60 + f"def route_{n}(alpha, beta, gamma):\\n    return alpha\\n" + ("# delta epsilon\\n" if n%2 else "")} for n in range(8)}
+print(json.dumps(source_windows(files,query_terms("routing alpha beta gamma delta epsilon zeta")),sort_keys=True))
+'''
+    results=[subprocess.check_output([sys.executable,'-B','-c',script],env={**os.environ,'PYTHONHASHSEED':str(seed)}) for seed in [1,5,14]]
+    assert results[0] == results[1] == results[2]

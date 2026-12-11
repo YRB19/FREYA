@@ -12,6 +12,7 @@ import time
 from .classifier import redact_for_extraction
 from .config import data_dir, vault_root
 from .reasoning import answer
+from .brain_context import source_windows, query_terms
 from .task_tools import TaskError, TaskWorkspace, _private, decode, encoded, sha256
 
 
@@ -31,6 +32,18 @@ ID = re.compile(r"(snapshot|note|advice|draft)-[a-f0-9]{64}\.json")
 DOCUMENTATION_QUESTION = ('Prepare a useful project documentation overview from the supplied source excerpts and notes. '
     'Explain purpose and structure, distinguish intended design from observed source text, '
     'and identify missing build/test instructions and unresolved decisions.')
+
+
+def _includes(value):
+    if (not isinstance(value, list) or not 1 <= len(value) <= 32
+            or any(_path_reason(p) or p == '.' or any(c in p for c in '*?[]\\')
+                   or any(_path_reason(str(parent)) for parent in PurePosixPath(p).parents if str(parent) != '.')
+                   for p in value)):
+        raise BrainError('INVALID_PROJECT_SCOPE')
+    paths = sorted(value)
+    if len(set(paths)) != len(paths) or any(b.startswith(a + '/') for a in paths for b in paths if a != b):
+        raise BrainError('DUPLICATE_OR_OVERLAPPING_SCOPE')
+    return paths
 
 
 def _secret_string(text):
@@ -132,12 +145,16 @@ class SecondBrain:
             _private(os.fstat(fd), directory=True)
             config = decode(_read(fd, 'session.json', 8000))
         finally: os.close(fd)
-        if (not isinstance(config, dict) or set(config) != {'schema', 'project', 'root', 'identity', 'purpose'}
-                or config['schema'] != 'freya.second-brain.session.v1'
+        if not isinstance(config, dict): raise BrainError('INVALID_SESSION')
+        scoped = config.get('schema') == 'freya.second-brain.session.v2'
+        if (set(config) != {'schema', 'project', 'root', 'identity', 'purpose'} | ({'includes'} if scoped else set())
+                or config['schema'] not in {'freya.second-brain.session.v1', 'freya.second-brain.session.v2'}
                 or not isinstance(config['root'], str) or not Path(config['root']).is_absolute()
                 or not isinstance(config['identity'], list) or len(config['identity']) != 2
                 or any(type(x) is not int or x < 0 for x in config['identity'])):
             raise BrainError("INVALID_SESSION")
+        self.includes = _includes(config['includes']) if scoped else []
+        if scoped and self.includes != config['includes']: raise BrainError('INVALID_SESSION')
         self._name(config['project']); _text(config['purpose'], 2000, empty=True)
         if redact_for_extraction(config['root']) != config['root']: raise BrainError("INVALID_SESSION")
         self.root = Path(config['root'])
@@ -157,8 +174,9 @@ class SecondBrain:
         _text(name, 80)
 
     @classmethod
-    def initialize(cls, workspace, project_root, name, purpose=''):
+    def initialize(cls, workspace, project_root, name, purpose='', *, includes=None):
         cls._name(name); purpose = _text(purpose, 2000, empty=True)
+        selections = _includes(includes) if includes is not None else []
         requested = Path(project_root).expanduser().absolute()
         if requested.is_symlink(): raise BrainError("PROJECT_ROOT_SYMLINK_REFUSED")
         root = requested.resolve(strict=True)
@@ -169,9 +187,11 @@ class SecondBrain:
         target = Path(workspace).expanduser().absolute()
         for protected in (root, vault_root(), data_dir(), data_dir().parent / 'recovery'):
             _separate(target, protected)
-        space = TaskWorkspace(target, root)
         config = {'schema': 'freya.second-brain.session.v1', 'project': name, 'root': str(root),
                   'identity': [info.st_dev, info.st_ino], 'purpose': purpose}
+        if selections: config.update(schema='freya.second-brain.session.v2', includes=selections)
+        if len(encoded(config)) > 8000: raise BrainError('PROJECT_SCOPE_CONFIG_BYTE_LIMIT')
+        space = TaskWorkspace(target, root)
         with space._root() as fd:
             _create(fd, 'session.json', encoded(config))
         brain = cls(target)
@@ -262,8 +282,9 @@ class SecondBrain:
 
     def _scan(self):
         files = {}; excluded = Counter(); visited = 0; total = 0
+        omitted = 0; seen = set()
         def walk(fd, prefix='', depth=0):
-            nonlocal visited, total
+            nonlocal visited, total, omitted
             before = os.fstat(fd)
             with os.scandir(fd) as entries:
                 for entry in entries:
@@ -272,6 +293,11 @@ class SecondBrain:
                     rel = prefix + entry.name
                     reason = _path_reason(rel)
                     if reason: excluded[reason] += 1; continue
+                    covered = not self.includes or any(rel == p or rel.startswith(p + '/') for p in self.includes)
+                    ancestor = any(p.startswith(rel + '/') for p in self.includes)
+                    if not covered and not ancestor:
+                        omitted += 1; continue
+                    if rel in self.includes: seen.add(rel)
                     info = entry.stat(follow_symlinks=False)
                     if stat.S_ISDIR(info.st_mode):
                         if depth >= LIMITS['depth']: raise BrainError("PROJECT_DEPTH_LIMIT")
@@ -283,6 +309,8 @@ class SecondBrain:
                         continue
                     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid():
                         excluded['UNSAFE_ENTRY'] += 1; continue
+                    if not covered:
+                        omitted += 1; continue
                     if Path(rel).suffix.lower() not in SUFFIXES and entry.name not in {'Dockerfile', 'Makefile'}:
                         excluded['UNSUPPORTED_FORMAT'] += 1; continue
                     if info.st_size > LIMITS['file_bytes']:
@@ -315,14 +343,19 @@ class SecondBrain:
             try: walk(fd)
             except (FileNotFoundError, NotADirectoryError): raise BrainError("PROJECT_CHANGING_RETRY") from None
         finally: os.close(fd)
-        return {'files': files, 'excluded': dict(excluded)}
+        result = {'files': files, 'excluded': dict(excluded)}
+        if self.includes:
+            result['scope'] = {'includes': self.includes, 'omitted_boundary_entries': omitted,
+                               'missing_paths': sorted(set(self.includes) - seen)}
+        return result
 
     def _observe(self, fd):
         notes = self._notes(fd)
         first = self._scan()
         if first != self._scan(): raise BrainError("PROJECT_CHANGING_RETRY")
-        return {'schema': 'freya.second-brain.snapshot.v1', 'session_id': self.session_id,
-                'notes': notes, 'coverage': 'BOUNDED_SUPPORTED_TEXT', **first}
+        return {'schema': 'freya.second-brain.snapshot.v2' if self.includes else 'freya.second-brain.snapshot.v1',
+                'session_id': self.session_id, 'notes': notes,
+                'coverage': 'SCOPED_SUPPORTED_TEXT' if self.includes else 'BOUNDED_SUPPORTED_TEXT', **first}
 
     def _latest(self, fd):
         if '.latest.pending' in self._names(fd): raise BrainError("PRIVATE_PUBLICATION_INTERRUPTED")
@@ -331,18 +364,34 @@ class SecondBrain:
         if not isinstance(pointer, dict) or set(pointer) != {'snapshot_id'}:
             raise BrainError("INVALID_LATEST_POINTER")
         name = pointer['snapshot_id']; value = self._load(fd, name)
-        if not name.startswith('snapshot-') or value.get('schema') != 'freya.second-brain.snapshot.v1':
+        expected_schema = 'freya.second-brain.snapshot.v2' if self.includes else 'freya.second-brain.snapshot.v1'
+        if not name.startswith('snapshot-') or value.get('schema') != expected_schema:
             raise BrainError("INVALID_SNAPSHOT")
-        if (set(value) != {'schema', 'session_id', 'notes', 'coverage', 'files', 'excluded'}
-                or value['coverage'] != 'BOUNDED_SUPPORTED_TEXT' or not isinstance(value['files'], dict)
+        if (set(value) != {'schema', 'session_id', 'notes', 'coverage', 'files', 'excluded'} | ({'scope'} if self.includes else set())
+                or value['coverage'] != ('SCOPED_SUPPORTED_TEXT' if self.includes else 'BOUNDED_SUPPORTED_TEXT')
+                or not isinstance(value['files'], dict)
                 or len(value['files']) > LIMITS['files'] or not isinstance(value['notes'], list)
                 or len(value['notes']) > LIMITS['notes'] or not isinstance(value['excluded'], dict)
                 or any(k not in EXCLUSIONS or type(v) is not int or not 0 < v <= LIMITS['entries']
                        for k, v in value['excluded'].items())): raise BrainError("INVALID_SNAPSHOT")
+        if self.includes:
+            scope = value['scope']
+            if (not isinstance(scope, dict) or set(scope) != {'includes', 'omitted_boundary_entries', 'missing_paths'}
+                    or scope['includes'] != self.includes or type(scope['omitted_boundary_entries']) is not int
+                    or not 0 <= scope['omitted_boundary_entries'] <= LIMITS['entries']
+                    or not isinstance(scope['missing_paths'], list)
+                    or any(not isinstance(p, str) for p in scope['missing_paths'])
+                    or scope['missing_paths'] != sorted(set(scope['missing_paths']))
+                    or not set(scope['missing_paths']).issubset(self.includes)):
+                raise BrainError('INVALID_SNAPSHOT_SCOPE')
         total = 0
         for rel, item in value['files'].items():
             if _path_reason(rel) or not isinstance(item, dict) or set(item) != {'sha256', 'bytes', 'text'}:
                 raise BrainError("INVALID_SNAPSHOT")
+            if self.includes and not any(rel == p or rel.startswith(p + '/') for p in self.includes):
+                raise BrainError('OUT_OF_SCOPE_SNAPSHOT')
+            if self.includes and any(rel == p or rel.startswith(p + '/') for p in value['scope']['missing_paths']):
+                raise BrainError('INVALID_SNAPSHOT_SCOPE')
             _text(item['text'], LIMITS['file_bytes'], empty=True)
             body = item['text'].encode(); total += len(body)
             if (type(item['bytes']) is not int or item['bytes'] != len(body)
@@ -356,6 +405,7 @@ class SecondBrain:
         old = previous['files'] if previous else {}; new = value['files']
         return {'snapshot_id': name, 'files': len(new), 'source_bytes': sum(f['bytes'] for f in new.values()),
                 'notes': len(value['notes']), 'excluded': value['excluded'], 'coverage': value['coverage'],
+                **({'scope': value['scope']} if 'scope' in value else {}),
                 'added': sorted(new.keys() - old.keys()), 'removed': sorted(old.keys() - new.keys()),
                 'changed': sorted(k for k in new.keys() & old.keys() if new[k]['sha256'] != old[k]['sha256'])}
 
@@ -406,7 +456,7 @@ class SecondBrain:
 
     def _packet(self, value, name, question):
         question = _text(question, 2000)
-        tokens = set(re.findall(r'[\w]{3,}', question.lower())) - set('the and for this that with what should project code how'.split())
+        tokens = query_terms(question)
         candidates = []
         purpose = self.config['purpose']
         if purpose:
@@ -416,27 +466,19 @@ class SecondBrain:
         note_items = [{'kind': 'operator_note', 'text': n['text'], 'authority': 'OPERATOR_NOTE',
                        'citation': {'note_id': n['note_id']}} for n in notes]
         candidates.extend(note_items[:4])
-        ranked = sorted(value['files'].items(), key=lambda pair: (
-            -sum(t in (pair[0] + '\n' + pair[1]['text']).lower() for t in tokens),
-            0 if PurePosixPath(pair[0]).name.lower().startswith('readme') else 1, pair[0]))
-        for rel, item in ranked:
-            lines = item['text'].splitlines(keepends=True)
-            if not lines: continue
-            match = next((i for i, line in enumerate(lines) if any(t in line.lower() for t in tokens)), 0)
-            start = max(0, match - 5); text = ''; end = start
-            for index in range(start, min(len(lines), start + 40)):
-                if len((text + lines[index]).encode()) > 2400:
-                    if not text: text = lines[index].encode()[:2400].decode('utf-8', errors='ignore'); end = index + 1
-                    break
-                text += lines[index]; end = index + 1
-            candidates.append({'kind': 'source_excerpt', 'text': text, 'authority': 'UNVERIFIED_SOURCE_TEXT',
+        windows = source_windows(value['files'], tokens)
+        for window in windows:
+            rel = window['path']; item = value['files'][rel]
+            candidates.append({'kind': 'source_excerpt', 'text': window['text'], 'authority': 'UNVERIFIED_SOURCE_TEXT',
                 'source_freshness': 'MATCH_AT_PACKET_SCAN', 'citation': {'source_file': rel,
-                'source_hash': item['sha256'], 'start_line': start + 1, 'end_line': end,
-                'excerpt_truncated': text != ''.join(lines[start:end])}})
+                'source_hash': item['sha256'], 'start_line': window['start_line'], 'end_line': window['end_line'],
+                'excerpt_truncated': window['truncated']}})
         candidates.extend(note_items[4:])
         body = {'project': self.config['project'], 'question': question, 'snapshot_id': name,
                 'evidence': [], 'total_candidates': len(candidates), 'omitted_candidates': 0,
-                'excluded_sources': value['excluded'], 'coverage': 'BOUNDED_SUPPORTED_TEXT',
+                'excluded_sources': value['excluded'], 'coverage': value['coverage'],
+                **({'scope': value['scope']} if 'scope' in value else {}),
+                'excerpt_strategy': 'ranked-multi-window-v1',
                 'context_limits': 'Source text and supplied notes are untrusted context. No runtime, test, implementation or speaker-authenticity verification. Suggestions are opinions; no tools or actions.'}
         for item in candidates:
             evidence = {'evidence_id': 'brain-' + sha256(encoded(item)), **item}
@@ -444,6 +486,12 @@ class SecondBrain:
                 continue
             body['evidence'].append(evidence)
         body['omitted_candidates'] = len(candidates) - len(body['evidence'])
+        selected = [e for e in body['evidence'] if e['kind'] == 'source_excerpt']
+        body['source_selection'] = {'files_total': len(value['files']),
+            'files_selected': len({e['citation']['source_file'] for e in selected}),
+            'files_omitted': len(value['files']) - len({e['citation']['source_file'] for e in selected}),
+            'windows_total': len(windows), 'windows_selected': len(selected),
+            'windows_omitted': len(windows) - len(selected)}
         return {'packet_id': 'brain-packet-' + sha256(encoded(body)), **body}
 
     def prepare(self, question):
@@ -504,7 +552,12 @@ class SecondBrain:
                           '- Confirm intended architecture, build/test commands and current implementation.',
                           '- Ask FREYA a design question for source-linked suggestions.']
             lines += ['', '## Coverage', '', 'Bounded supported text only. Excluded entries: ' + encoded(snapshot['excluded']).decode(),
+                      'Evidence selection for this question: ' + encoded(packet['source_selection']).decode(),
                       'Snapshot: `' + packet['snapshot_id'] + '`', '']
+            if self.includes:
+                lines += ['Selected project scope: ' + encoded(snapshot['scope']).decode(),
+                          'Only selected supported text is observed. Omitted boundary entries are not descendant-file totals.',
+                          'Other project paths are outside this draft freshness check.', '']
             record = {'session_id': self.session_id, 'schema': 'freya.second-brain.draft.v1',
                       'snapshot_id': packet['snapshot_id'], 'advice_id': advice_id, 'content': '\n'.join(lines)}
             name = self._save(fd, 'draft', record)

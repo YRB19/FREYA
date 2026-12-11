@@ -46,6 +46,7 @@ def main(argv=None):
     init.add_argument('--project-root', type=Path, required=True)
     init.add_argument('--name', required=True)
     init.add_argument('--purpose', default='')
+    init.add_argument('--include', action='append', help='Explicit relative file/directory scope; repeat up to 32 times')
     commands.add_parser('refresh', help='Observe current source text and save changes privately')
     commands.add_parser('status', help='Compare current context without publishing a snapshot')
     note = commands.add_parser('note', help='Remember explicit supplied project context')
@@ -65,7 +66,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == 'init':
-            brain = SecondBrain.initialize(args.workspace, args.project_root, args.name, args.purpose)
+            brain = SecondBrain.initialize(args.workspace, args.project_root, args.name, args.purpose, includes=args.include)
             result = {**brain.status(), 'status': 'INITIALIZED',
                       'effect': 'Private session only; no project write, production registration or service activation.'}
         else:

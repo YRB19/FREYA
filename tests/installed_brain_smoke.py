@@ -134,12 +134,34 @@ def validate(base):
     invoke('init', '--project-root', str(empty), '--name', 'Empty', state=other)
     assert invoke('ask', 'What is known?', '--ask', state=other)['status'] == 'NO_EVIDENCE'
     assert not list(empty.iterdir())
+    # The same original root exceeds the old whole-project limits but admits an
+    # explicit persisted source/document/test scope without reading the archive.
+    archive = project / 'archive'; archive.mkdir()
+    for n in range(205): (archive / f'file{n}.py').write_text('x' * 3000)
+    (project / 'README.md').write_text('# Reading tracker\n')
+    (project / 'tests').mkdir(); (project / 'tests' / 'test_app.py').write_text('# Offline test contract\n')
+    (project / 'app.py').write_text('"""GET routing overview."""\n' + '# filler\n' * 90 +
+        'def route(path):\n    return path\n' + '# filler\n' * 90 + 'def do_GET():\n    return route("/")\n')
+    assert invoke('init', '--project-root', str(project), '--name', 'TooLarge', state=base / 'too-large', code=2)['error'] == 'PROJECT_TEXT_BUDGET_EXCEEDED'
+    scoped = base / 'scoped-private'
+    result = invoke('init', '--project-root', str(project), '--name', 'Scoped', '--include', 'app.py',
+                    '--include', 'README.md', '--include', 'tests', state=scoped)
+    assert result['files'] == 3 and result['coverage'] == 'SCOPED_SUPPORTED_TEXT'
+    assert json.loads((scoped / 'session.json').read_text())['root'] == str(project.resolve())
+    preview = invoke('ask', 'Which GET routing boundaries are visible?', state=scoped)['packet']
+    assert preview['scope']['omitted_boundary_entries'] == 1
+    excerpts = [e['text'] for e in preview['evidence'] if e['kind'] == 'source_excerpt']
+    assert any('def route(' in text for text in excerpts) and any('def do_GET(' in text for text in excerpts)
+    draft = invoke('draft-doc', state=scoped)
+    assert invoke('verify', draft['draft_id'], state=scoped)['status'] == 'CURRENT'
+    assert invoke('refresh', state=scoped)['status'] == 'UNCHANGED'
     return {'schema': 'freya.installed-second-brain.v1', 'status': 'PASS', 'operations': len(calls),
             'empty_project_through_coding_and_documentation': True, 'restart_context': 'PASS',
             'unchanged_refresh_has_no_new_records': True, 'stale_draft_refused': True,
             'operator_notes_retained': True, 'guard_checks': sum(c['guard_checks'] for c in calls),
             'guard_violations': 0, 'synthetic_http_requests': sum(c['synthetic_http_requests'] for c in calls),
             'live_requests': 0, 'credentials_loaded': False, 'project_writes_by_freya': 0,
+            'scoped_original_root_with_document_source_tests': True, 'ranked_late_multi_window_excerpts': True,
             'production_connections': 0, 'canonical_operations': 0, 'service_activation': False}
 
 
