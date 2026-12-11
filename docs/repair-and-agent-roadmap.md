@@ -108,6 +108,35 @@ and must not silently alter production during this implementation.
 
 ## Progress record
 
+### New-project second brain first slice — 11 December
+
+[Second brain sessions](second-brain-workflow.md) implement the next selected
+product milestone's first slice: explicit project folders outside or inside the
+vault, private fresh source snapshots, retained operator notes, bounded foreground
+watch, opt-in source-linked advice and review-only Markdown documentation drafts.
+Watch can refresh offline drafts while the operator codes; it makes no model
+calls and reports deferred scans without claiming freshness. Draft verification
+checks private bytes and current source context; source/note changes stale older
+drafts. In-flight context changes withhold advice. Model findings and supplied
+notes grant no implementation or execution authority.
+
+The session does not register production projects, open production SQLite, edit
+project/canonical files or activate services. Sources and private roots are
+confined and bounded; exclusions, coverage, immutable history and stop conditions
+remain visible. This is a tested CLI pilot foundation. Real-project usefulness,
+exact reviewed documentation application and proactive/conversational integration
+remain the next stages; this does not close milestone 4.
+
+All **2735 tests**, including 61 new workflow cases, eight standalone suites,
+seven installed flows, processing/controller checks and isolated release
+preparation pass. The guarded installed trial preserves database main/WAL bytes,
+106 protected sources, three canonical notes and 3117 recovery files within its
+measured window. Background database activity during the longer implementation
+interval is recorded separately without restoring data. OpenCode's resumed
+review returned `provider.quota` (HTTP 429); recorded local review and directly
+verified Git publication are the roadmap fallback.
+
+
 ### FREYA/ProfileOS source-association inspection — 11 December
 
 [Association review](source-association-review.md) records exact, alias-free

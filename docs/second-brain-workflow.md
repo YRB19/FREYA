@@ -72,3 +72,211 @@ project or enable a production service during implementation.
 4. Expand supported code/repository tools, semantic context and larger projects
    using measured budgets. Broader laptop/web/app automation remains subsequent
    work toward the original personal-agent target.
+
+## Use the first slice
+
+Use a supported installed Python (3.10–3.14), as described in
+[runtime setup](runtime-setup.md). The selected project folder must already exist;
+it may be empty and may be outside the vault. Its parent paths may use OS aliases,
+but the project root itself must be a real, user-owned directory. The private
+workspace's parent must exist. Choose a new workspace for each project.
+
+```sh
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain \
+  init --project-root /absolute/Developer/MyProject --name MyProject \
+  --purpose 'A local application for tracking reading notes.'
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain \
+  note 'Intended decision: use SQLite initially; reconsider when collaboration is needed.'
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain \
+  watch --polls 60 --interval 10 --draft-doc
+```
+
+Code normally in another terminal/editor. Watch runs in the foreground for the
+requested finite number of polls (roughly ten minutes in this example), observes
+supported source changes and creates private documentation drafts. It never
+calls a model or edits the project. Ctrl-C stops observation. A busy session or
+racing edit defers that observation to the next poll; a final deferred observation
+returns `OBSERVATION_INCOMPLETE` and exits 2. Other unsafe/invalid states stop
+clearly. The command is not installed or activated as a background service.
+
+`refresh` performs one fresh observation. `status` compares the current bounded
+context with the saved snapshot and reports added/changed/removed files, exclusions
+and private history counts. It does not publish a new snapshot. Successful
+unchanged refreshes retain existing record bytes and modification times. Notes are
+explicit supplied context, including intended decisions, not authenticated
+approvals or verified implementation facts.
+
+Ask a question without choosing a literal search query:
+
+```sh
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain \
+  ask 'What do you think of the persistence design?'
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain \
+  ask 'What do you think of the persistence design?' \
+  --ask --config /absolute/local/openai.json
+```
+
+The first command previews the exact evidence packet without credentials or
+network access. The second explicitly sends selected source excerpts, supplied
+purpose/notes and the question to OpenAI, using the existing
+[reasoning configuration](project-reasoning.md). Model, token rates, cost ceiling,
+token ceilings, timeout and retries remain explicit local configuration. Keep
+credentials outside project/source/config records. No evidence means no client
+construction or credential loading, even with `--ask`.
+
+Question words rank source files and locate excerpts; README files break ties.
+At most 12 evidence items enter the packet, with at most four notes prioritized
+ahead of source excerpts. Omitted candidate counts and exclusions are visible.
+This is bounded lexical context selection, not semantic retrieval or complete
+codebase understanding. Citations use locally assigned IDs, exact relative paths,
+SHA-256 values and line ranges; a partial long-line excerpt is marked truncated.
+Source text, comments, strings and chat roles remain untrusted evidence. No project
+code or test command is executed to establish implementation claims.
+
+The selected project root is pinned by directory identity. Every observation
+compares two bounded scans. Before an explicit ask, the packet is revalidated;
+after the call, the current context is checked again. A change withholds the
+answer with `STALE_DURING_ADVICE` and makes no replacement request. Successful
+advice is retained privately as `UNVERIFIED_MODEL_REASONING`. A source can change
+after these checks: no global atomic snapshot or ongoing freshness guarantee is
+claimed. Model citation membership is checked; factual entailment is not.
+
+For a durable aggregate model/request ceiling, initialize the existing
+[planning budget](planning-budgets.md) with this project root as `--vault-root`,
+then pass that private ledger as `--budget-dir` with explicit `--ask`. It must be
+outside this project and the configured production roots. There is no implicit
+shared budget. Reservation exhaustion refuses before token counting/generation;
+failed or interrupted requests retain their reservation.
+
+## Documentation and retained memory
+
+```sh
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain draft-doc
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain \
+  draft-doc --ask --config /absolute/local/openai.json
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain show DRAFT_ID
+python -m freya.brain_cli --workspace /absolute/private/my-project-brain verify DRAFT_ID
+```
+
+Offline drafts record supplied purpose/notes, observed source inventory/hashes,
+coverage and unresolved questions. An explicit model-assisted draft adds cited
+interpretations, unknowns and unaccepted suggestions. Watch's `--draft-doc` option
+uses only offline drafting. Returned `draft_path` points to a real private
+Markdown file; its immutable JSON record retains the original content and source
+snapshot. `show` can also inspect a retained advice ID, with freshness NOT_CHECKED.
+
+`verify` independently checks the private Markdown bytes and fresh source-context
+binding. Later code edits, source deletions or note additions make old drafts
+STALE (exit 2). Verification records no approval and changes no files. Drafts
+remain review material; there is no command to apply them to the project. The
+existing [reviewed source edit](document-maintenance.md) remains a separate,
+vault-registered operator workflow. This external-project pilot does not widen
+that workflow's scope. A real project's documentation application is a later
+stage of this milestone.
+
+Project memory stays in the private session independently of production SQLite
+and canonical notes. Restart commands by reusing `--workspace`; configuration,
+notes, snapshots, advice and drafts retain their bindings. Renaming/replacing the
+root or changing an open session's configuration fails rather than silently
+retargeting it. Records are mode 0600 in a mode-0700 workspace. Concurrent FREYA
+writers use a nonblocking lease. There is no automatic cleanup, source edit,
+rollback, external-action replay or migration into the production catalog.
+
+## Pilot limits and failures
+
+| Limit | Bound |
+| --- | ---: |
+| Observed supported files | 200 |
+| Directory entries visited / nesting depth | 4000 / 12 |
+| One source / total source bytes | 64,000 / 512,000 |
+| Evidence items / one excerpt / packet bytes | 12 / 2400 bytes / 48,000 bytes |
+| Operator notes / one note | 50 / 2000 characters |
+| Snapshots / advice records / draft records | 64 / 64 / 64 |
+| Watch polls / interval | 1–60 / 1–60 seconds |
+
+Supported UTF-8 source/document/configuration suffixes are explicit in
+[the implementation](../freya/second_brain.py), plus `Dockerfile` and `Makefile`.
+Hidden paths, dependencies/generated directories, lock files, secret filenames,
+known secret-shaped contents, binary/non-UTF-8, unsupported/oversized files,
+symlinks and hardlinks are excluded and counted. Structured content exceeding
+inspection limits has a separate `CONTENT_INSPECTION_LIMIT` reason. Secret
+screening is heuristic, not proof that all sensitive material was identified;
+inspect the preview before sending it. Excluded files are outside the freshness
+claim. Large entry/file/byte/depth budgets refuse the scan rather than silently
+publish partial freshness.
+
+Private history is bounded and retained. A full history stops new publication;
+start a new private session if necessary and preserve the earlier one. A damaged
+record, hash mismatch, unsafe permissions or interrupted `.latest.pending`
+publication fails closed. Preserve that workspace for inspection; a new session
+can resume observation independently without adopting or deleting uncertain
+history. Scans are observations of changing files, not writer exclusion. Advisory
+leases coordinate participating FREYA writers, not arbitrary same-user edits.
+
+## Validation — 11 December 2026
+
+All **2735 pytest tests** pass, including **61 second brain regressions**.
+Eight standalone suites, clean constrained installation/dependency checks, the
+default installed doctor, task/brain CLI help, seven installed workflow trials,
+processing budgets, the 20-cycle controller evaluation and isolated release
+preparation pass. The new installed second brain trial is included in every
+Linux/macOS × Python 3.10–3.14 CI job.
+
+The installed trial starts from an empty disposable project, observes newly
+written code, retains an intended decision, runs finite watch with offline draft
+updates, previews a question without a query and asks the real OpenAI client
+through a closed synthetic transport. It creates a model-assisted private
+Markdown draft, independently verifies it, rejects freshness after a source edit,
+observes deletion and restarts with unchanged-refresh reuse. Four synthetic HTTP
+requests are observed (two token counts and two generations); live requests and
+environment credential loading are zero. Fourteen CLI operations preserve
+project bytes/identities and protected disposable database/canonical/recovery
+fixtures. Their 28 guard checks pass, with zero unexpected violations. Each CLI
+child confines writes to its private workspace and refuses SQLite, network,
+process, canonical-adapter and credential access outside the closed test setup.
+
+Tests also cover actual shared-ledger reservation before synthetic HTTP and
+exhaustion before further token counting, invented citations, source changes
+during a call, quoted/escaped credential keys, source/packet/history limits,
+links/FIFOs, private permissions, replaced roots/configuration, concurrent writers,
+corrupted snapshots, lost note history and interrupted pointer publication.
+Private draft bytes are independently checked; stale observations and model
+suggestions are never execution or documentation-application authority.
+
+Over the measured installed-trial comparison window, production database main/WAL
+bytes, **106 protected source files**, **three canonical notes** and **3117
+recovery files** matched. SQLite SHM coordination metadata is excluded. The
+longer implementation interval separately records changed database bytes and
+unchanged protected source/canonical/recovery hashes. A read-only audit observed
+32 reconciliation passes and related discovery/classification events in that
+longer recorded interval; it does not attest process identity or establish a
+preservation claim beyond the short trial window. No database restore occurred.
+The new workflow makes no production connection or mutation. The operator's
+separate activity audit uses one read-only production connection.
+
+Private machine-local evidence, outside the checkout:
+
+- [Installed trial and preservation](/Users/yoboxo/freya_backups/second_brain_20261211/preservation-validation.json),
+  [trial observations](/Users/yoboxo/freya_backups/second_brain_20261211/installed-measured.json)
+  and [retained driver](/Users/yoboxo/freya_backups/second_brain_20261211/measured_trial.py).
+- [Existing database activity](/Users/yoboxo/freya_backups/second_brain_20261211/background-activity.json),
+  [local checks](/Users/yoboxo/freya_backups/second_brain_20261211/checks.json)
+  and [final validation/publication/CI](/Users/yoboxo/freya_backups/second_brain_20261211/final-validation.json).
+
+A real user project has not been enrolled by this implementation. The next stage
+is a selected read-only coding-session pilot that evaluates advice/context and
+draft usefulness, followed by separately integrated reviewed documentation
+application. The production daemon, catalog, canonical write scopes and recovery
+history remain outside this rollout.
+
+## Review and publication — 12 December 2026
+
+OpenCode's plan review returned `provider.quota` (HTTP 429). The initial
+implementation review was interrupted without a result. A bounded resumed review
+also returned `provider.quota` (HTTP 429), before producing findings. The roadmap
+fallback uses recorded local diff review and directly verified normal Git
+publication. Local review checks exact scope, source/workspace confinement,
+private publication/history limits, credential exclusions, fresh source-bound
+advice, shared-budget wiring, watch deferrals and independent draft verification
+against the retained tests and installed trial. No OpenCode approval is claimed.
+Publication and hosted CI outcomes are retained in the final validation record.

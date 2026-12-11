@@ -1,5 +1,20 @@
 # FREYA - The autonomous AI
 
+## New-project second brain — 11 December 2026
+
+The [second brain workflow](docs/second-brain-workflow.md) is the next product
+milestone. Its first CLI slice binds an explicit project folder, including one
+outside the vault, to a private session. It refreshes bounded code/document
+context while you code, remembers supplied notes, answers explicit source-linked
+questions and creates private Markdown documentation drafts. Watch can refresh
+offline drafts without model calls. Source changes invalidate old drafts and
+withhold in-flight advice. Project files, production SQLite, canonical notes and
+services remain outside this workflow's writes. Real-project evaluation,
+reviewed documentation application and conversational/proactive integration
+remain next stages. **2735 tests and eight standalone suites pass**, including
+61 new workflow cases and an installed empty-project → coding → advice → draft
+→ stale-verification trial.
+
 ## FREYA/ProfileOS association drafts inspected — 11 December 2026
 
 [Association review](docs/source-association-review.md) validates four FREYA
