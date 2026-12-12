@@ -39,6 +39,13 @@ makes actual in-scope edits, independently compare the change manifest, refreshe
 context and draft invalidation. With no actual edits, report change observation
 as unevaluated; private notes and disposable fixture edits cannot satisfy it.
 
+Restart the installed CLI after observation. Independently compare each reported
+source change with its retained before/after snapshot, bind generated drafts to
+those snapshots, and check the final snapshot against the after-window manifest.
+Verify that unchanged restart preserves context and that the initial draft is
+stale after actual source changes. Do not attribute an editor or process without
+separate evidence.
+
 ## Live advice gate and scoring
 
 Use only an explicit local OpenAI model/rate/token/cost/timeout configuration and
@@ -68,3 +75,23 @@ are reported as explicit gaps. Publish validated evidence and roadmap status wit
 OpenCode review/commit/push when available; retain its availability result and use
 the documented local-review and verified Git fallback if needed. No production
 deployment or NetOS documentation application is part of this trial.
+
+## Response validation diagnostic repair plan — 12 December 2026
+
+The live trial stopped after its second completed response failed local validation.
+The CLI currently reports that as a model-request failure, obscuring whether the
+provider failed or the returned answer was withheld. Before runtime changes,
+record this bounded repair: add typed local response-validation failures for
+invalid JSON, schema and evidence-ID citations. Preserve the existing shared
+`ReasoningError` compatibility and withheld-response behavior. Report only fixed
+reason codes and the completed model-call stage in the second brain CLI; never
+include model text, provider bodies, credentials or invented usage estimates.
+
+Validate all three failure kinds through the shared reasoning API and second
+brain CLI using synthetic responses, including absence of persisted advice,
+response-text leakage and automatic retries. Preserve existing provider-failure,
+valid-answer, stale-context and secret-screening behavior. Run the existing
+reasoning/second-brain tests, full suite and release validation required by the
+roadmap before OpenCode review/commit/push. Do not replay the failed live request
+or relax citation/schema validation. This diagnostic repair does not resolve
+opinion usefulness, documentation quality or the observed excerpt omissions.
