@@ -29,6 +29,16 @@ SCHEMA = {"type": "object", "additionalProperties": False,
     "required": ["findings", "unknowns", "suggestions"]}
 
 
+class ResponseValidationError(ReasoningError):
+    """A completed model response was withheld; never retain its content here."""
+
+    def __init__(self, failure_kind):
+        if failure_kind not in {'INVALID_JSON', 'INVALID_SCHEMA', 'INVALID_CITATION'}:
+            raise ValueError('unknown response validation kind')
+        self.failure_kind = failure_kind
+        super().__init__('model response failed schema or citation validation; response withheld')
+
+
 def prepare(context, project, question, query, *, limit=20):
     if not isinstance(question, str) or not question.strip() or len(question) > 2000:
         raise ReasoningError("question must contain 1..2000 characters")
@@ -80,8 +90,16 @@ def answer(packet, client):
         return {"status": "NO_EVIDENCE", "packet": packet, "model_called": False,
                 "effect": "No matching verified evidence; no model request or writes."}
     text, metrics = client.complete(system, json.dumps(packet, ensure_ascii=False), SCHEMA)
+    invalid_json = False
     try:
         result = json.loads(text)
+    except (ValueError, TypeError, RecursionError):
+        invalid_json = True
+    # Raise outside the handler: JSONDecodeError retains the raw response in
+    # its .doc, even when an exception is raised with ``from None``.
+    if invalid_json:
+        raise ResponseValidationError('INVALID_JSON')
+    try:
         if not isinstance(result, dict) or set(result) != {"findings", "unknowns", "suggestions"}:
             raise ValueError()
         indexed = {item["evidence_id"]: item for item in packet["evidence"]}
@@ -95,8 +113,10 @@ def answer(packet, client):
             if (not isinstance(finding, dict) or set(finding) != {"text", "evidence_ids"} or
                     not isinstance(finding["text"], str) or not finding["text"].strip() or len(finding["text"]) > 4000 or
                     not isinstance(finding["evidence_ids"], list) or not 1 <= len(finding["evidence_ids"]) <= 50 or
-                    any(not isinstance(eid, str) or eid not in indexed for eid in finding["evidence_ids"])):
+                    any(not isinstance(eid, str) for eid in finding["evidence_ids"])):
                 raise ValueError()
+            if any(eid not in indexed for eid in finding["evidence_ids"]):
+                raise ResponseValidationError('INVALID_CITATION')
             # Sources come from the local packet, never model-authored paths/hashes.
             finding["sources"] = [indexed[eid] for eid in dict.fromkeys(finding["evidence_ids"])]
         if presentation is not None and presentation['values']['suggestions'] == 'omit':
@@ -104,5 +124,8 @@ def answer(packet, client):
         return _redact({"status": "MODEL_RESPONSE", "packet": packet, "response": result,
             "metrics": metrics, "model_called": True, "authority": "UNVERIFIED_MODEL_REASONING",
             "effect": "Read-only model reasoning. Citation membership is checked; factual entailment is not. No approval or execution authority."})
+    except ResponseValidationError:
+        raise
     except (ValueError, TypeError, KeyError, RecursionError):
-        raise ReasoningError("model response failed schema or citation validation; response withheld") from None
+        pass
+    raise ResponseValidationError('INVALID_SCHEMA')

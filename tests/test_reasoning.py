@@ -8,7 +8,7 @@ import pytest
 from freya import reasoning_cli
 from freya.claude import ClaudeClient, ClaudeConfig, ReasoningError, load_api_key, _NoRedirect
 from freya.project_context import ProjectContext
-from freya.reasoning import prepare, answer, SCHEMA
+from freya.reasoning import prepare, answer, SCHEMA, ResponseValidationError
 from test_conversations import env, confirmed_plan
 from test_project_context import fingerprint, ingest
 
@@ -198,6 +198,32 @@ def test_unknown_citations_and_malformed_output_are_never_returned(env, mutation
     model = Model({"findings": [], "unknowns": [], "suggestions": [], **mutation})
     with pytest.raises(ReasoningError, match="schema or citation"):
         answer(packet(env), model)
+
+
+@pytest.mark.parametrize('body,kind', [
+    ('private-response-text', 'INVALID_JSON'),
+    (json.dumps({'findings': [], 'unknowns': ['private-response-text']}), 'INVALID_SCHEMA'),
+    (json.dumps({'findings': [{'text': 'private-response-text', 'evidence_ids': ['invented']}],
+                 'unknowns': [], 'suggestions': []}), 'INVALID_CITATION'),
+    (json.dumps({'findings': [{'text': 'private-response-text', 'evidence_ids': [None]}],
+                 'unknowns': [], 'suggestions': []}), 'INVALID_SCHEMA'),
+])
+def test_completed_response_failures_have_safe_typed_diagnostics(body, kind):
+    class Completed:
+        calls = 0
+
+        def complete(self, *args):
+            self.calls += 1
+            return body, {'input_tokens': 100, 'output_tokens': 20}
+
+    model = Completed()
+    with pytest.raises(ResponseValidationError) as caught:
+        answer({'evidence': [{'evidence_id': 'known'}]}, model)
+    assert isinstance(caught.value, ReasoningError)
+    assert caught.value.failure_kind == kind and model.calls == 1
+    assert 'private-response-text' not in str(caught.value)
+    assert set(vars(caught.value)) == {'failure_kind'}
+    assert caught.value.__context__ is None and caught.value.__cause__ is None
 
 
 def test_stale_source_and_no_evidence_never_call_model(env):

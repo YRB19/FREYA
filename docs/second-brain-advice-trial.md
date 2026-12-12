@@ -95,3 +95,82 @@ reasoning/second-brain tests, full suite and release validation required by the
 roadmap before OpenCode review/commit/push. Do not replay the failed live request
 or relax citation/schema validation. This diagnostic repair does not resolve
 opinion usefulness, documentation quality or the observed excerpt omissions.
+
+## Trial result — partial, 12 December 2026
+
+The installed, root-bound NetOS session covers 21 supported files. Six practical
+questions produced offline previews; 66 excerpts independently match their
+source hashes and line ranges. Routing and request-boundary selections reach the
+expected code; setup selection exposes conflicting developer documentation and
+the current runtime/dependency contract. The design-opinion question misses the
+GET handler even though routing is selected. This remains a retrieval limitation.
+
+Twenty-four finite offline polls report three refreshes, four private drafts and
+one deferred scan. One refresh is an omitted-boundary inventory change; the other
+two detect actual changes across six console source files. Reported change lists
+match retained snapshots, all 21 final sources match the after-window manifest,
+and restart is unchanged. The original draft is stale. These edits were not
+manufactured by the trial; no editor/process identity is attributed. Parsing
+stored snapshot text finds matching non-docstring AST structures across all six
+files: meaningful feature/behavior-change observation remains unevaluated.
+
+After the operator supplied the local credential path, two bounded OpenAI calls
+completed, with four HTTP requests and **$0.0023754 estimated usage**. The configured
+ceiling was $0.005 per call, at most seven calls / $0.035 total, with zero retries.
+The first routing answer is retained as unverified reasoning. The second response
+was withheld by local answer validation; the original CLI did not distinguish
+JSON/schema/citation detail. No raw answer was retained, no replay occurred, and
+the remaining five fresh calls were not attempted. The diagnostic repair is
+validated synthetically; it does not retrospectively identify the failed field.
+
+Independent quality review identifies one path claim more specific than its
+attached citations, a GET citation attachment gap and imprecise wording about
+auxiliary reads. Suggestions are a generic verification checklist. Reusing the
+retained routing advice through the installed API produces a private Markdown
+draft without another model call; it verifies current at creation and matches
+the retained findings/citations. It remains a source summary with provenance,
+rather than a useful architecture narrative. Its purpose field describes the
+trial scope instead of the project's purpose. Preserve the original unaccepted
+advice and draft, together with their review; do not silently rewrite history.
+
+The first live guard review identified read-scope/self-check problems, which were
+fixed before live use. Dry failures and the reviews are retained. The final guard
+passes 11 real refusal checks per live invocation; offline CLI/reuse operations
+have separate two-check guards. No unexpected violations occurred. macOS confines
+writes to the private session and user-file reads to selected sources and exact
+runtime/config/session paths. Native egress permits TCP 443; trusted Python checks
+restrict requests to fixed OpenAI URLs and pre-resolved API IPs. This is not native
+host pinning or protection against a compromised installed runtime. The original
+credential file is not changed; its value passes to the child in memory only and
+is never stored in evidence or review prompts. The offline launcher remains
+network-disabled.
+
+Production database/source/canonical/recovery hashes match separately across the
+offline and live windows. Full NetOS manifests record concurrent source, cache,
+build and test-artifact activity without attribution or restoration. No NetOS
+write, project-code/test execution, production connection/registration, canonical
+application or service activation was performed by the trial. Do not claim
+whole-tree equality or ongoing freshness.
+
+The diagnostic repair passes 2786 tests (108 second brain cases), eight standalone
+suites, seven installed workflows and performance/controller/isolated-release
+checks. The installed flow performs 21 CLI operations / 42 guard checks with six
+synthetic HTTP requests and no live calls. The original private NetOS session is
+readable using the repaired installed runtime; status leaves history bytes and
+mtimes intact. An initial full-suite fixture failure caused by harness umask 077
+is retained; the corrected CI-like umask 022 run passes without changing that
+runtime behavior or test. The separate longer validation comparison records
+changed database bytes and matching protected source/canonical/recovery hashes,
+without attribution or restoration. Native validation confinement denies NetOS
+and production reads/writes. Do not extend the shorter trial hash matches over
+that later window.
+
+Private evidence: [trial report](/Users/yoboxo/freya_backups/brain_advice_20261212T080959Z/trial-report.json),
+[source-change checks](/Users/yoboxo/freya_backups/brain_advice_20261212T080959Z/independent-observation-check.json),
+[live report](/Users/yoboxo/freya_backups/brain_advice_20261212T080959Z/live-report.json),
+[independent quality review](/Users/yoboxo/freya_backups/brain_advice_20261212T080959Z/independent-quality-review.json).
+
+The milestone remains open. Next improve finding-level citation support, source
+selection for design questions, concrete design opinions and documentation prose,
+then run a new bounded evaluation. Reviewed application and conversational or
+proactive operation remain later work.

@@ -7,6 +7,7 @@ import stat
 
 from .config import data_dir, vault_root
 from .model_client import ReasoningError
+from .reasoning import ResponseValidationError
 from .second_brain import SecondBrain, BrainError, DOCUMENTATION_QUESTION, _separate
 from .task_tools import TaskError, decode, encoded
 
@@ -89,6 +90,10 @@ def main(argv=None):
         _print(result)
         return 2 if result.get('status') in {'STALE', 'OBSERVATION_INCOMPLETE'} else 0
     except (BrainError, TaskError) as exc: _print({'error': str(exc)})
+    except ResponseValidationError as exc:
+        _print({'error': 'MODEL_RESPONSE_VALIDATION_FAILED', 'failure_kind': exc.failure_kind,
+                'model_called': True,
+                'effect': 'Completed model response withheld. No automatic retry or new advice/draft publication.'})
     except ReasoningError:
         _print({'error': 'MODEL_REQUEST_FAILED_DETAILS_WITHHELD', 'effect': 'No automatic retry; inspect configuration and budget.'})
     except KeyboardInterrupt:

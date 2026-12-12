@@ -108,10 +108,49 @@ and must not silently alter production during this implementation.
 
 ## Progress record
 
-The next acceptance check is the [advice and coding-session trial](second-brain-advice-trial.md):
-independently score useful model opinions and documentation while observing real
-operator edits. NetOS remains read-only; unavailable model configuration and absent
-coding changes must stay visible as unevaluated criteria.
+The [advice and coding-session trial](second-brain-advice-trial.md) is partial:
+concurrent source-change handling passes, but opinion/documentation usefulness
+and finding-level citation support need further work. NetOS remains read-only.
+
+### Advice trial and local validation diagnostics — 12 December
+
+Six bounded NetOS question previews independently match 66 source excerpts.
+Twenty-four offline polls detect changes across six console files, defer one
+racing scan, retain four private drafts and stale the original draft. Snapshot
+change lists and the final 21-file source manifest match independently; restart
+is unchanged. The edits are not manufactured or attributed to an editor/process.
+Stored-source ASTs match after removing docstrings, so feature/behavior-change
+observation remains unevaluated.
+
+Two live OpenAI calls cost an estimated $0.0023754. One routing answer is retained;
+the second completed response fails local answer validation and is withheld,
+without replay. Independent review finds an over-specific path claim in the
+accepted answer, mostly generic suggestions and a provenance-heavy documentation
+summary. These results do not satisfy useful independent opinions/documentation
+or whole-project understanding. Remaining live cases stay unevaluated.
+
+The discovered diagnostic gap is repaired: completed answer failures now return
+fixed JSON/schema/citation reason codes, separately from provider/configuration
+failures, while preserving shared `ReasoningError` compatibility. Model text,
+provider bodies and JSON decoder exception contexts are withheld; no new advice
+or draft is published after validation failure, and no retry is introduced.
+Production hashes match over the separate offline/live windows. Concurrent NetOS
+changes are preserved and reported separately; no NetOS writes, project code/tests,
+production connections, canonical application or service activation occurred.
+
+All **2786 tests**, including 108 second brain cases, eight standalone suites,
+seven installed workflows, performance/controller checks and isolated release
+preparation pass. Eleven new pytest cases cover safe validation-stage diagnostics,
+and the installed brain trial adds a rejected-citation case (21 operations / 42
+guard checks, six synthetic HTTP requests, zero live requests). Original private
+NetOS session status remains readable without changing retained bytes/mtimes.
+The initial full-suite permission fixture was masked by the validation harness's
+umask 077; it is retained separately, and the corrected CI-like umask 022 run
+passes without runtime/test changes for that harness issue. During this longer
+validation window database bytes change, while protected source/canonical/recovery
+hashes match. Validation children cannot read/write NetOS or production data;
+record the database activity without attribution or restoration. The shorter
+offline/live trial database matches do not claim continuous preservation.
 
 ### Bounded scopes and NetOS rerun — 12 December
 

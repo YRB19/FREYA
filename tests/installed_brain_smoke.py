@@ -67,6 +67,9 @@ class HTTP:
             packet=json.loads(body['input'][0]['content'])
             text=json.dumps({'findings':[{'text':'The supplied context describes a local reading tracker.','evidence_ids':[packet['evidence'][0]['evidence_id']]}],
               'unknowns':['Runtime behavior has not been verified.'],'suggestions':['Document the intended persistence design.']})
+            if body['model']=='gpt-invalid-citation':
+                text=json.dumps({'findings':[{'text':'Private withheld model text.','evidence_ids':['invented']}],
+                  'unknowns':[],'suggestions':[]})
             value={'status':'completed','output':[{'type':'message','role':'assistant','status':'completed','content':[{'type':'output_text','text':text,'annotations':[]}]}],
               'usage':{'input_tokens':100,'output_tokens':50}}
         return io.BytesIO(json.dumps(value).encode())
@@ -120,6 +123,13 @@ def validate(base):
     assert Path(draft['draft_path']).read_text() == draft['content']
     assert invoke('verify', draft['draft_id'])['status'] == 'CURRENT'
     history = fingerprint(workspace)
+    invalid_config = base / 'invalid-model.json'
+    invalid_config.write_text(json.dumps({**json.loads(config.read_text()), 'model': 'gpt-invalid-citation'}))
+    withheld = invoke('ask', 'Explain the project', '--ask', '--config', str(invalid_config), code=2)
+    assert withheld['error'] == 'MODEL_RESPONSE_VALIDATION_FAILED'
+    assert withheld['failure_kind'] == 'INVALID_CITATION' and withheld['model_called'] is True
+    assert 'Private withheld model text' not in json.dumps(withheld)
+    assert fingerprint(workspace) == history
     (project / 'app.py').write_text('database = "SQLite"\n')
     assert invoke('verify', draft['draft_id'], code=2)['status'] == 'STALE'
     assert fingerprint(workspace) == history
@@ -162,6 +172,7 @@ def validate(base):
             'guard_violations': 0, 'synthetic_http_requests': sum(c['synthetic_http_requests'] for c in calls),
             'live_requests': 0, 'credentials_loaded': False, 'project_writes_by_freya': 0,
             'scoped_original_root_with_document_source_tests': True, 'ranked_late_multi_window_excerpts': True,
+            'invalid_completed_response_diagnostic': 'PASS',
             'production_connections': 0, 'canonical_operations': 0, 'service_activation': False}
 
 

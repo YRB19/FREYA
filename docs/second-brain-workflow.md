@@ -180,6 +180,15 @@ token ceilings, timeout and retries remain explicit local configuration. Keep
 credentials outside project/source/config records. No evidence means no client
 construction or credential loading, even with `--ask`.
 
+A completed call whose answer fails local validation returns exit 2 with
+`MODEL_RESPONSE_VALIDATION_FAILED`, `model_called: true` and a fixed
+`failure_kind`: `INVALID_JSON`, `INVALID_SCHEMA` or `INVALID_CITATION`. The answer
+is withheld, with no new advice/draft publication or automatic retry; the call
+may already have incurred cost. Provider/configuration failures retain
+`MODEL_REQUEST_FAILED_DETAILS_WITHHELD`; that error does not attest that no
+request occurred. Neither diagnostic includes model text or raw provider bodies.
+See the [advice trial and remaining quality gaps](second-brain-advice-trial.md).
+
 Question terms rank matching source lines using bounded lexical normalization,
 term rarity across observed files and a preference for matching definition lines.
 Select up to three nonoverlapping windows per file, each at most 40 lines / 2400

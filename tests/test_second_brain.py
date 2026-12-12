@@ -126,6 +126,61 @@ def test_model_cannot_invent_source_identifiers(session):
     assert not list(workspace.glob('advice-*'))
 
 
+@pytest.mark.parametrize('command', ['ask', 'draft-doc'])
+@pytest.mark.parametrize('body,kind', [
+    ('private-model-body', 'INVALID_JSON'),
+    (json.dumps({'findings': [], 'unknowns': ['private-model-body']}), 'INVALID_SCHEMA'),
+    (json.dumps({'findings': [{'text': 'private-model-body', 'evidence_ids': ['unknown-id']}],
+                 'unknowns': [], 'suggestions': []}), 'INVALID_CITATION'),
+])
+def test_cli_distinguishes_completed_invalid_response_without_publishing(session, monkeypatch, capsys, command, body, kind):
+    root, workspace, _ = session
+    (root / 'README.md').write_text('# Project\n')
+    protected = tree(root)
+
+    class Completed:
+        calls = 0
+
+        def complete(self, *args):
+            self.calls += 1
+            return body, {'input_tokens': 100, 'output_tokens': 20}
+
+    model = Completed()
+    monkeypatch.setattr(brain_cli, '_client', lambda *a: model)
+    args = ['--workspace', str(workspace), command]
+    if command == 'ask': args += ['Explain the project']
+    assert brain_cli.main(args + ['--ask']) == 2
+    output = capsys.readouterr().out
+    result = json.loads(output)
+    assert result['error'] == 'MODEL_RESPONSE_VALIDATION_FAILED'
+    assert result['failure_kind'] == kind and result['model_called'] is True
+    assert 'private-model-body' not in output and model.calls == 1
+    assert not list(workspace.glob('advice-*')) and not list(workspace.glob('draft-*'))
+    assert not list(workspace.glob('review-*.md')) and tree(root) == protected
+
+
+def test_cli_provider_failure_remains_distinct_from_response_validation(session, monkeypatch, capsys):
+    root, workspace, _ = session
+    (root / 'README.md').write_text('# Project\n')
+
+    class Unavailable:
+        calls = 0
+
+        def complete(self, *args):
+            self.calls += 1
+            raise ReasoningError('private-provider-body')
+
+    model = Unavailable()
+    monkeypatch.setattr(brain_cli, '_client', lambda *a: model)
+    assert brain_cli.main(['--workspace', str(workspace), 'ask', 'Explain', '--ask']) == 2
+    output = capsys.readouterr().out
+    result = json.loads(output)
+    assert result['error'] == 'MODEL_REQUEST_FAILED_DETAILS_WITHHELD'
+    assert 'failure_kind' not in result and 'model_called' not in result
+    assert 'private-provider-body' not in output and model.calls == 1
+    assert not list(workspace.glob('advice-*'))
+
+
 @pytest.mark.parametrize('use_model', [False, True])
 def test_documentation_draft_is_private_and_rejects_later_change(session, use_model):
     root, workspace, brain = session
