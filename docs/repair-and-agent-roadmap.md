@@ -112,8 +112,18 @@ The [advice and coding-session trial](second-brain-advice-trial.md) is partial:
 concurrent source-change handling passes, but opinion/documentation usefulness
 and finding-level citation support need further work. NetOS remains read-only.
 
-The next bounded repair follows the [cited documentation and design-context
-plan](second-brain-documentation-support.md), recorded before runtime changes.
+The [cited documentation and design-context repair](second-brain-documentation-support.md)
+is implemented and validated: design retrieval selects both routing and GET code;
+model-assisted drafts use cited prose and exact supporting quotes. All 2826 tests,
+eight standalone suites and seven installed workflows pass. The fresh NetOS live
+trial stops on its first design answer with `INVALID_CITATION`, withholding it
+without retry. Live documentation and missing-context cases are unattempted;
+usefulness remains unproven. NetOS and protected production hashes match over the
+live window. No project write or service activation occurred.
+
+Next improve packet-bound citation-ID generation reliability before a separately
+bounded fresh live evaluation. Preserve both stopped trials without replay;
+documentation application and conversational/proactive operation stay later work.
 
 ### Advice trial and local validation diagnostics — 12 December
 

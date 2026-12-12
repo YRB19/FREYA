@@ -8,6 +8,8 @@ STOP = set('the and for this that with what which should project code how does d
            'are is a an to of in on from by as it its be been was were would could '
            'can you your we our explain describe tell me about work works visible '
            'source supplied independent runtime verification behavior require'.split())
+WRITING_STOP = set('single improvement suggest tradeoff cite selected claiming without'.split())
+STRATEGIES = {'ranked-multi-window-v1', 'ranked-multi-window-v2'}
 
 
 def _words(text):
@@ -22,8 +24,17 @@ def _words(text):
     return result
 
 
-def query_terms(question):
-    return _words(question) - _words(' '.join(STOP))
+def query_terms(question, *, strategy='ranked-multi-window-v1'):
+    if strategy not in STRATEGIES: raise ValueError('unknown excerpt strategy')
+    if strategy == 'ranked-multi-window-v1':
+        return _words(question) - _words(' '.join(STOP))
+    # Strip this response-format instruction, not domain words such as tests
+    # from genuine testing questions. Preserve explicit filename mentions too.
+    cleaned = re.sub(r'\bwithout claiming (?:that )?tests? (?:were )?run\b', '', question, flags=re.I)
+    terms = _words(cleaned) - _words(' '.join(STOP | WRITING_STOP))
+    for filename in re.findall(r'\b[\w./-]+\.[A-Za-z0-9]+\b', question):
+        terms.update(_words(filename))
+    return terms
 
 
 def _window(lines, anchor):

@@ -143,6 +143,11 @@ def test_cli_distinguishes_completed_invalid_response_without_publishing(session
 
         def complete(self, *args):
             self.calls += 1
+            if command == 'draft-doc' and kind == 'INVALID_CITATION':
+                return json.dumps({'sections': [{'title': 'Overview', 'paragraphs': [{
+                    'text': 'private-model-body', 'evidence_ids': ['unknown-id'],
+                    'support': [{'evidence_id': 'unknown-id', 'quote': 'private-model-body'}]}]}],
+                    'unknowns': [], 'suggestions': []}), {'input_tokens': 100, 'output_tokens': 20}
             return body, {'input_tokens': 100, 'output_tokens': 20}
 
     model = Completed()

@@ -34,6 +34,11 @@ service. Keep existing source, packet, history, cost and time ceilings.
    proposals separate. Preserve offline drafting without a model, source/note
    freshness checks, legacy advice reuse and historical draft verification.
 
+Keep the documentation retrieval question short; answer-format instructions live
+in the separate documentation prompt, where they cannot crowd source selection.
+OpenCode review also identified model-authored Markdown fences hiding citations;
+escape block markers and trim leading indentation before rendering prose.
+
 ## Validation and evaluation
 
 Cover valid cited prose/proposals, invented IDs/quotes, omitted support, malformed
@@ -66,3 +71,59 @@ reviewed application and conversational/proactive operation stay open until
 separately demonstrated. Request OpenCode review, commit and normal publication
 after validation; use only the documented fallback if unavailable. Verify remote
 bytes and all ten hosted CI jobs. No production deployment is part of this slice.
+
+## Implementation and bounded trial — 12 December 2026
+
+The repair is implemented: versioned instruction-filtered retrieval, a short
+documentation query, stronger per-finding support instructions, a separately
+bound prose/quote contract, whole-answer `INVALID_SUPPORT` refusal and locally
+rendered references before the source manifest. Markdown fences and indentation
+cannot hide those references. Exact quote checks remain membership checks, not
+factual entailment. Retained v1 strategy packets and generic advice remain usable
+without rewriting history.
+
+All **2826 tests** pass, including **148 second-brain cases**; the combined
+reasoning/brain selection passes **204 tests**. The 25 required validation steps
+include constrained installation, eight standalone suites, seven installed
+workflows, measured processing/controller budgets and an isolated release with
+no activation. Installed brain validation exercises 22 CLI operations / 44 guard
+self-checks and eight synthetic HTTP requests, with zero live requests. Final
+checkout, installed runtime and isolated release hashes match for all five
+affected runtime modules. OpenCode found a fence-rendering defect; the fix and
+follow-up retrieval/rendering changes received a no-blocker review.
+
+On the retained original design snapshot, v1 omits the GET handler and v2 selects
+both routing and GET code. The new read-only NetOS trial observes 21 supported
+files, independently checks 66 question-preview excerpts and completes six
+offline polls without changes. A final-runtime recheck matches 22 additional
+design/documentation excerpts, verifies the private offline draft and unchanged
+restart, and reads one copied historical advice packet without changing original
+or copied history bytes/mtimes.
+
+The **fresh live trial stops on its first design call**: the completed answer
+fails local citation membership (`INVALID_CITATION`) and is withheld without an
+advice record or replacement request. Two HTTP requests (count + response) cost
+an estimated **$0.000968**; all 11 guard self-checks pass with zero unexpected
+violations. Documentation and missing-context calls are **not attempted**. Their
+live usefulness, quote quality and factual support remain unevaluated; synthetic
+format validation cannot substitute for those criteria. The milestone stays open.
+
+Final validation, final offline checks and live-window production hashes match
+separately. An earlier validation interval records changed database bytes with
+matching protected source/canonical/recovery hashes, without attribution or
+restoration. Live NetOS manifests match 97,094 entries / 1,682,577,424 hashed bytes,
+with no unstable/unreadable files. The credential is read only into memory; an
+exact-value check finds no persistence in 138 top-level/session evidence files.
+No NetOS file writes, project code/test execution, production connection,
+registration, canonical application or service activation occurred.
+
+Next investigate packet-bound citation-ID generation reliability before a
+separately bounded fresh evaluation. Do not replay either stopped live trial.
+Useful live documentation/opinions, feature-change observation, reviewed
+application and conversational/proactive operation remain open.
+
+Private evidence: [final validation](/Users/yoboxo/freya_backups/brain_documentation_20261212T115701Z/final-validation.json),
+[retained selection comparison](/Users/yoboxo/freya_backups/brain_documentation_20261212T115701Z/retained-design-selection.json),
+[final offline checks](/Users/yoboxo/freya_backups/brain_documentation_20261212T115701Z/final-offline-checks.json),
+[live report](/Users/yoboxo/freya_backups/brain_documentation_20261212T115701Z/live-report.json)
+and [OpenCode reviews](/Users/yoboxo/freya_backups/brain_documentation_20261212T115701Z/opencode-review-summaries.json).

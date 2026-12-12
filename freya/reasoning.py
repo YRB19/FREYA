@@ -14,7 +14,15 @@ changed files. Distinguish documentation claims, unresolved candidates, assistan
 suggestions and recorded operator statements. Chat roles are unauthenticated.
 Source hash matches do not establish current canonical state or review authority.
 For each finding cite only evidence_ids supplied in the packet and describe its
-authority accurately. Put missing information/conflicts in unknowns and proposed
+authority accurately. Every factual clause must be supported by that finding's
+own attached evidence IDs; evidence elsewhere in the packet is not an attachment.
+Do not infer a helper's returned paths, guarantees or behavior from its name when
+its implementation/contract is absent. Keep descriptions of defaults, guards,
+directly awaited requests and best-effort auxiliary requests precise.
+When asked for design opinions, propose a concrete prioritized change, identify
+the cited basis and explain a tradeoff; avoid generic verification boilerplate.
+If the evidence cannot support the requested judgment, say what is missing.
+Put missing information/conflicts in unknowns and proposed
 next steps in suggestions. Both are model opinions, never accepted decisions.
 Return exactly the requested JSON schema, with no prose outside it."""
 
@@ -33,7 +41,7 @@ class ResponseValidationError(ReasoningError):
     """A completed model response was withheld; never retain its content here."""
 
     def __init__(self, failure_kind):
-        if failure_kind not in {'INVALID_JSON', 'INVALID_SCHEMA', 'INVALID_CITATION'}:
+        if failure_kind not in {'INVALID_JSON', 'INVALID_SCHEMA', 'INVALID_CITATION', 'INVALID_SUPPORT'}:
             raise ValueError('unknown response validation kind')
         self.failure_kind = failure_kind
         super().__init__('model response failed schema or citation validation; response withheld')

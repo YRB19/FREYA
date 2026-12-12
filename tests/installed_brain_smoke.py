@@ -67,6 +67,15 @@ class HTTP:
             packet=json.loads(body['input'][0]['content'])
             text=json.dumps({'findings':[{'text':'The supplied context describes a local reading tracker.','evidence_ids':[packet['evidence'][0]['evidence_id']]}],
               'unknowns':['Runtime behavior has not been verified.'],'suggestions':['Document the intended persistence design.']})
+            if packet.get('response_contract')=='freya.brain.documentation.v1':
+                source=next(e for e in packet['evidence'] if e['kind']=='source_excerpt')
+                quote=source['text'][:160]
+                if body['model']=='gpt-invalid-support':quote='Invented supporting quotation not in the source.'
+                text=json.dumps({'sections':[{'title':'Architecture','paragraphs':[{
+                    'text':'The supplied source records the reading tracker design; runtime behavior remains unverified.',
+                    'evidence_ids':[source['evidence_id']],
+                    'support':[{'evidence_id':source['evidence_id'],'quote':quote}]}]}],
+                    'unknowns':['Runtime behavior has not been verified.'],'suggestions':[]})
             if body['model']=='gpt-invalid-citation':
                 text=json.dumps({'findings':[{'text':'Private withheld model text.','evidence_ids':['invented']}],
                   'unknowns':[],'suggestions':[]})
@@ -130,6 +139,12 @@ def validate(base):
     assert withheld['failure_kind'] == 'INVALID_CITATION' and withheld['model_called'] is True
     assert 'Private withheld model text' not in json.dumps(withheld)
     assert fingerprint(workspace) == history
+    invalid_config.write_text(json.dumps({**json.loads(config.read_text()), 'model': 'gpt-invalid-support'}))
+    withheld = invoke('draft-doc', '--ask', '--config', str(invalid_config), code=2)
+    assert withheld['error'] == 'MODEL_RESPONSE_VALIDATION_FAILED' and withheld['failure_kind'] == 'INVALID_SUPPORT'
+    assert withheld['model_called'] is True and fingerprint(workspace) == history
+    assert 'Citation and quote appendix' in draft['content']
+    assert draft['content'].index('## Architecture') < draft['content'].index('## Observed source files')
     (project / 'app.py').write_text('database = "SQLite"\n')
     assert invoke('verify', draft['draft_id'], code=2)['status'] == 'STALE'
     assert fingerprint(workspace) == history
@@ -173,6 +188,7 @@ def validate(base):
             'live_requests': 0, 'credentials_loaded': False, 'project_writes_by_freya': 0,
             'scoped_original_root_with_document_source_tests': True, 'ranked_late_multi_window_excerpts': True,
             'invalid_completed_response_diagnostic': 'PASS',
+            'cited_documentation_and_invalid_support_refusal': 'PASS',
             'production_connections': 0, 'canonical_operations': 0, 'service_activation': False}
 
 

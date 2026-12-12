@@ -80,7 +80,8 @@ def main(argv=None):
             elif args.command == 'watch': result = brain.watch(polls=args.polls, interval=args.interval, draft_docs=args.draft_doc, on_update=_print)
             else:
                 if args.budget_dir is not None and not args.ask: raise BrainError("BUDGET_REQUIRES_EXPLICIT_ASK")
-                packet = brain.prepare(args.question if args.command == 'ask' else DOC_QUESTION)
+                packet = brain.prepare(args.question if args.command == 'ask' else DOC_QUESTION,
+                                       documentation=args.command == 'draft-doc')
                 advice = None
                 if args.ask:
                     advice = brain.advise(packet, _client(args, brain) if packet['evidence'] else None)

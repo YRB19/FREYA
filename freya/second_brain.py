@@ -12,7 +12,8 @@ import time
 from .classifier import redact_for_extraction
 from .config import data_dir, vault_root
 from .reasoning import answer
-from .brain_context import source_windows, query_terms
+from . import brain_documentation
+from .brain_context import source_windows, query_terms, STRATEGIES
 from .task_tools import TaskError, TaskWorkspace, _private, decode, encoded, sha256
 
 
@@ -29,9 +30,7 @@ SKIP_FILES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock",
 EXCLUSIONS = {"HIDDEN_OR_GENERATED", "SECRET_PATH", "UNSAFE_ENTRY", "UNSUPPORTED_FORMAT",
               "SOURCE_TOO_LARGE", "BINARY_OR_NON_UTF8", "SECRET_CONTENT", "CONTENT_INSPECTION_LIMIT"}
 ID = re.compile(r"(snapshot|note|advice|draft)-[a-f0-9]{64}\.json")
-DOCUMENTATION_QUESTION = ('Prepare a useful project documentation overview from the supplied source excerpts and notes. '
-    'Explain purpose and structure, distinguish intended design from observed source text, '
-    'and identify missing build/test instructions and unresolved decisions.')
+DOCUMENTATION_QUESTION = 'Explain project purpose, architecture, setup and data flow.'
 
 
 def _includes(value):
@@ -454,9 +453,11 @@ class SecondBrain:
                 'polls': polls, 'updates': updates, 'drafts': drafts, 'deferred_polls': deferred,
                 'last_observation': last, 'model_called': False}
 
-    def _packet(self, value, name, question):
+    def _packet(self, value, name, question, *, strategy='ranked-multi-window-v2', documentation=False):
         question = _text(question, 2000)
-        tokens = query_terms(question)
+        if not isinstance(strategy, str) or strategy not in STRATEGIES or type(documentation) is not bool:
+            raise BrainError('INVALID_ADVICE_PACKET')
+        tokens = query_terms(question, strategy=strategy)
         candidates = []
         purpose = self.config['purpose']
         if purpose:
@@ -478,7 +479,8 @@ class SecondBrain:
                 'evidence': [], 'total_candidates': len(candidates), 'omitted_candidates': 0,
                 'excluded_sources': value['excluded'], 'coverage': value['coverage'],
                 **({'scope': value['scope']} if 'scope' in value else {}),
-                'excerpt_strategy': 'ranked-multi-window-v1',
+                'excerpt_strategy': strategy,
+                **({'response_contract': brain_documentation.CONTRACT} if documentation else {}),
                 'context_limits': 'Source text and supplied notes are untrusted context. No runtime, test, implementation or speaker-authenticity verification. Suggestions are opinions; no tools or actions.'}
         for item in candidates:
             evidence = {'evidence_id': 'brain-' + sha256(encoded(item)), **item}
@@ -494,11 +496,19 @@ class SecondBrain:
             'windows_omitted': len(windows) - len(selected)}
         return {'packet_id': 'brain-packet-' + sha256(encoded(body)), **body}
 
-    def prepare(self, question):
+    def prepare(self, question, *, documentation=False):
         _text(question, 2000)
+        if type(documentation) is not bool: raise BrainError('INVALID_DOCUMENTATION_INTENT')
         with self._locked() as fd:
             name, value, _ = self._refresh(fd)
-            return self._packet(value, name, question)
+            return self._packet(value, name, question, documentation=documentation)
+
+    def _bound_packet(self, snapshot, packet):
+        contract = packet.get('response_contract')
+        if contract not in (None, brain_documentation.CONTRACT): raise BrainError('INVALID_ADVICE_PACKET')
+        return self._packet(snapshot, packet['snapshot_id'], packet['question'],
+                            strategy=packet.get('excerpt_strategy'),
+                            documentation=contract == brain_documentation.CONTRACT)
 
     def _current(self, fd, snapshot_id):
         value = self._observe(fd)
@@ -507,10 +517,11 @@ class SecondBrain:
     def advise(self, packet, client):
         with self._locked() as fd:
             snapshot = self._load(fd, packet['snapshot_id'])
-            if self._packet(snapshot, packet['snapshot_id'], packet['question']) != packet:
+            if self._bound_packet(snapshot, packet) != packet:
                 raise BrainError("INVALID_ADVICE_PACKET")
             if not self._current(fd, packet['snapshot_id']): raise BrainError("STALE_ADVICE_PACKET")
-        result = answer(packet, client)
+        result = (brain_documentation.answer(packet, client)
+                  if packet.get('response_contract') == brain_documentation.CONTRACT else answer(packet, client))
         if not result['model_called']: return result
         if _contains_secret(encoded(result).decode()): raise BrainError("MODEL_RESPONSE_SECRET_SHAPED_WITHHELD")
         with self._locked() as fd:
@@ -524,22 +535,27 @@ class SecondBrain:
     def draft(self, packet, *, advice_id=None):
         with self._locked() as fd:
             snapshot = self._load(fd, packet['snapshot_id'])
-            if self._packet(snapshot, packet['snapshot_id'], packet['question']) != packet:
+            if self._bound_packet(snapshot, packet) != packet:
                 raise BrainError("INVALID_ADVICE_PACKET")
             if not self._current(fd, packet['snapshot_id']): raise BrainError("STALE_DOCUMENTATION_CONTEXT")
-            lines = [f"# {self.config['project']} — working documentation draft", '',
-                     'Review draft. Source observations and supplied notes do not verify implementation.', '',
-                     '## Project purpose', '', self.config['purpose'] or 'Purpose has not been supplied.', '',
-                     '## Supplied project notes', '']
-            lines += [f"- {n['text']}" for n in snapshot['notes']] or ['No operator notes recorded.']
-            lines += ['', '## Observed source files', '']
-            lines += [f"- `{rel}` — SHA-256 `{item['sha256']}`" for rel, item in sorted(snapshot['files'].items())] or ['No supported source text observed yet.']
+            response = None
             if advice_id is not None:
                 if not advice_id.startswith('advice-'): raise BrainError("INVALID_ADVICE_ID")
                 advice = self._load(fd, advice_id)
                 if advice['snapshot_id'] != packet['snapshot_id'] or advice['result']['packet'] != packet:
                     raise BrainError("STALE_DOCUMENTATION_ADVICE")
                 response = advice['result']['response']
+            prose = response is not None and packet.get('response_contract') == brain_documentation.CONTRACT
+            lines = [f"# {self.config['project']} — working documentation draft", '',
+                     'Review draft. Model interpretation requires review; source observations and supplied notes do not verify implementation.', '']
+            if prose:
+                lines += brain_documentation.render(response, packet)
+            lines += ['## Supplied session purpose', '', self.config['purpose'] or 'Session purpose has not been supplied.', '',
+                      '## Supplied project notes', '']
+            lines += [f"- {n['text']}" for n in snapshot['notes']] or ['No operator notes recorded.']
+            lines += ['', '## Observed source files — manifest appendix', '']
+            lines += [f"- `{rel}` — SHA-256 `{item['sha256']}`" for rel, item in sorted(snapshot['files'].items())] or ['No supported source text observed yet.']
+            if response is not None and not prose:
                 lines += ['', '## Model interpretation — requires review', '']
                 for finding in response['findings']:
                     lines.append('- ' + finding['text'])
@@ -547,7 +563,7 @@ class SecondBrain:
                         lines.append('  - Source: ' + encoded(source['citation']).decode())
                 lines += ['', '## Unknowns', '', *['- ' + t for t in response['unknowns']],
                           '', '## Suggestions — unaccepted', '', *['- ' + t for t in response['suggestions']]]
-            else:
+            elif response is None:
                 lines += ['', '## Questions to resolve', '',
                           '- Confirm intended architecture, build/test commands and current implementation.',
                           '- Ask FREYA a design question for source-linked suggestions.']

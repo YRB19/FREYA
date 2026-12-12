@@ -174,3 +174,10 @@ The milestone remains open. Next improve finding-level citation support, source
 selection for design questions, concrete design opinions and documentation prose,
 then run a new bounded evaluation. Reviewed application and conversational or
 proactive operation remain later work.
+
+The subsequent [documentation/context repair and fresh trial](second-brain-documentation-support.md)
+implements those bounded format/retrieval improvements and passes 2826 tests.
+Its first live design answer is withheld for `INVALID_CITATION`; the trial stops
+without retry, leaving live documentation and missing-context cases unattempted.
+The earlier trial and its original outputs remain unchanged. Citation generation
+reliability and independently demonstrated usefulness remain open.

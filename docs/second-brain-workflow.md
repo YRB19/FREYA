@@ -182,7 +182,8 @@ construction or credential loading, even with `--ask`.
 
 A completed call whose answer fails local validation returns exit 2 with
 `MODEL_RESPONSE_VALIDATION_FAILED`, `model_called: true` and a fixed
-`failure_kind`: `INVALID_JSON`, `INVALID_SCHEMA` or `INVALID_CITATION`. The answer
+`failure_kind`: `INVALID_JSON`, `INVALID_SCHEMA`, `INVALID_CITATION` or
+`INVALID_SUPPORT` (documentation quotes). The answer
 is withheld, with no new advice/draft publication or automatic retry; the call
 may already have incurred cost. Provider/configuration failures retain
 `MODEL_REQUEST_FAILED_DETAILS_WITHHELD`; that error does not attest that no
@@ -195,6 +196,10 @@ Select up to three nonoverlapping windows per file, each at most 40 lines / 2400
 UTF-8 bytes. Relevant late handlers can coexist with earlier routing text. Windows
 are ranked with diminishing priority for extra windows from one file; README
 files break ties. This is lexical selection, not semantic/code execution analysis.
+New packets use `ranked-multi-window-v2`, which removes bounded answer-format
+terms and the instruction “without claiming tests were run” from ranking while
+preserving explicit filenames and genuine test questions. Historical v1 packets
+are reconstructed with their original strategy, without rewriting retained data.
 At most 12 evidence items enter the packet, with at most four notes prioritized
 ahead of source excerpts. Omitted candidate counts and exclusions are visible.
 `source_selection` reports observed file coverage and selected/omitted candidate
@@ -231,8 +236,16 @@ python -m freya.brain_cli --workspace /absolute/private/my-project-brain verify 
 ```
 
 Offline drafts record supplied purpose/notes, observed source inventory/hashes,
-coverage and unresolved questions. An explicit model-assisted draft adds cited
-interpretations, unknowns and unaccepted suggestions. Watch's `--draft-doc` option
+coverage and unresolved questions. An explicit model-assisted draft uses the
+separate `freya.brain.documentation.v1` contract: short cited prose sections,
+unknowns and at most three prioritized proposals with tradeoffs, followed by a
+source-manifest appendix. Each paragraph/proposal must supply an exact 8–400
+character quotation for every attached evidence ID. Local checks enforce shape,
+membership and quote equality; they do not establish entailment, truth or runtime
+behavior. A failed check withholds the entire answer. References and quote
+locations are constructed locally. Supplied session purpose is labelled as such;
+it need not describe the project's purpose. Legacy generic advice/draft records
+remain readable. Watch's `--draft-doc` option
 uses only offline drafting. Returned `draft_path` points to a real private
 Markdown file; its immutable JSON record retains the original content and source
 snapshot. `show` can also inspect a retained advice ID, with freshness NOT_CHECKED.
@@ -484,6 +497,12 @@ operations / 40 audit self-checks; its four HTTP requests remain synthetic.
 The real NetOS pilot makes zero model/live requests or production connections.
 Model advice usefulness, observed operator coding changes, reviewed documentation
 application and conversational/proactive operation remain open.
+
+The later [cited prose/context repair](second-brain-documentation-support.md)
+adds the separate documentation contract and versioned retrieval described above.
+Its fresh live trial stops on a citation-validation failure before documentation
+is attempted; the new prose format is validated with a synthetic installed
+transport, and live usefulness remains unproven.
 
 OpenCode review of this repair returned `provider.quota` (HTTP 429). Recorded
 local review and directly verified normal Git publication follow the roadmap
