@@ -112,6 +112,9 @@ The [advice and coding-session trial](second-brain-advice-trial.md) is partial:
 concurrent source-change handling passes, but opinion/documentation usefulness
 and finding-level citation support need further work. NetOS remains read-only.
 
+The next bounded repair follows the [cited documentation and design-context
+plan](second-brain-documentation-support.md), recorded before runtime changes.
+
 ### Advice trial and local validation diagnostics — 12 December
 
 Six bounded NetOS question previews independently match 66 source excerpts.
