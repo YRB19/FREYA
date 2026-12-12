@@ -108,6 +108,11 @@ and must not silently alter production during this implementation.
 
 ## Progress record
 
+The next acceptance check is the [advice and coding-session trial](second-brain-advice-trial.md):
+independently score useful model opinions and documentation while observing real
+operator edits. NetOS remains read-only; unavailable model configuration and absent
+coding changes must stay visible as unevaluated criteria.
+
 ### Bounded scopes and NetOS rerun — 12 December
 
 The [scope/excerpt repairs and guarded rerun](second-brain-workflow.md#bounded-scope-repair-and-netos-rerun--12-december-2026)
